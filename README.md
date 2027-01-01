@@ -32,7 +32,7 @@ There are two more screens:
 ## Why a guessing game
 
 - **Nobody has to pay.** Players play, sponsors pay. That works for people who cannot give. A gift at the end is a free choice.
-- **The guesses are useful.** When most people pick the wrong animal, that shows which animals people misjudge. The game tells each player what fools them most. A small server to count the first guesses of every player is written and tested in [`server/`](server/README.md). It is switched off, because it needs an account.
+- **The guesses are useful.** When most people pick the wrong animal, that shows which animals people misjudge. The game tells each player what fools them most. A small server to count the first guesses of every player is written and tested in [`server/`](server/README.md). It is switched off, because it needs a Cloudflare account.
 - **A wrong answer pays the same as a right one.** The answers are in the files the page loads, so knowing them must be worth nothing.
 - **The animal that waited gets the last word.** Each game ends with a second look at the one you misjudged.
 
