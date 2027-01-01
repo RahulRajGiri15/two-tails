@@ -1,12 +1,13 @@
 """The listing model: one score per listing, turned into chances for the five time bands.
 
-Step 1. Gradient-boosted trees give each listing a single score. Higher means a faster home.
+Step 1. Gradient-boosted trees give each listing a single score. Higher means a faster home. They
+        use the facts, and what the first photo looks like when that is known.
 Step 2. An ordered logistic curve turns the score into chances:
         P(home by band k) = sigmoid(cut_k + slope * score).
 
 Why one score and not five separate class models: the game has to explain why one animal beat
 another. With one score, the difference between two listings splits exactly into parts for age,
-photos, care and so on, and the parts add up to the whole.
+photo, care and so on, and the parts add up to the whole.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from sklearn.model_selection import GroupKFold
 
 from .data import N_BANDS
 from .features import GROUPS, group_matrix
+from .photos import PhotoLine, learn_look
 
 PARAMS = dict(objective="regression", learning_rate=0.04, num_leaves=15, min_child_samples=40,
               subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=5.0,
@@ -75,11 +77,18 @@ class ListingModel:
     booster: lgb.Booster | None = None
     cuts: np.ndarray = field(default_factory=lambda: np.zeros(N_BANDS - 1))
     slope: float = 1.0
+    line: PhotoLine | None = None
 
-    def fit(self, x: pd.DataFrame, band: np.ndarray, groups: np.ndarray) -> "ListingModel":
-        """Fit the trees on everything, and the curve on scores from listings the trees never saw."""
+    def fit(self, x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, seen: np.ndarray | None = None) -> "ListingModel":
+        """Fit the trees on everything, and the curve on scores from listings the trees never saw.
+
+        seen holds the numbers from photos.py, one row per listing. Leave it out to use facts only.
+        """
         share = np.bincount(band, minlength=N_BANDS) / len(band)
         t = band_to_target(band, share)
+        if seen is not None:
+            self.line, look = learn_look(seen, x.is_cat, t, groups)
+            x = x.assign(look=look)
         held_out = np.zeros(len(band))
         for tr, te in GroupKFold(4).split(x, band, groups):
             held_out[te] = self._trees(x.iloc[tr], t[tr]).predict(x.iloc[te])
@@ -90,6 +99,10 @@ class ListingModel:
     def _trees(self, x, t) -> lgb.Booster:
         return lgb.train({**PARAMS, "seed": self.seed}, lgb.Dataset(x, t), self.rounds)
 
+    def with_look(self, x: pd.DataFrame, seen: np.ndarray | None) -> pd.DataFrame:
+        """Add what the photo looks like, which score, bands and parts need when the model uses photos."""
+        return x if self.line is None else x.assign(look=self.line.read(seen, x.is_cat)[:, 0])
+
     def score(self, x: pd.DataFrame) -> np.ndarray:
         return self.booster.predict(x)
 
@@ -99,16 +112,16 @@ class ListingModel:
     def parts(self, x: pd.DataFrame) -> pd.DataFrame:
         """Split each score into one part per group of facts (exact tree SHAP values)."""
         contrib = self.booster.predict(x, pred_contrib=True)[:, :-1]
-        return pd.DataFrame(self.slope * contrib @ group_matrix().T, columns=list(GROUPS), index=x.index)
+        return pd.DataFrame(self.slope * contrib @ group_matrix(list(x.columns)).T, columns=list(GROUPS), index=x.index)
 
 
-def out_of_fold(x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, folds: int = 5,
-                seed: int = 0, rounds: int = ROUNDS) -> tuple[np.ndarray, np.ndarray, pd.DataFrame]:
+def out_of_fold(x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, seen: np.ndarray | None = None,
+                folds: int = 5, seed: int = 0, rounds: int = ROUNDS) -> tuple[np.ndarray, np.ndarray, pd.DataFrame]:
     """Scores, band chances and parts for every listing, from a model that never saw its rescuer."""
     score, bands = np.zeros(len(band)), np.zeros((len(band), N_BANDS))
     parts = pd.DataFrame(0.0, index=x.index, columns=list(GROUPS))
     for tr, te in GroupKFold(folds).split(x, band, groups):
-        m = ListingModel(seed, rounds).fit(x.iloc[tr], band[tr], groups[tr])
-        score[te], bands[te] = m.slope * m.score(x.iloc[te]), m.bands(x.iloc[te])
-        parts.iloc[te] = m.parts(x.iloc[te]).to_numpy()
+        m = ListingModel(seed, rounds).fit(x.iloc[tr], band[tr], groups[tr], None if seen is None else seen[tr])
+        new = m.with_look(x.iloc[te], None if seen is None else seen[te])
+        score[te], bands[te], parts.iloc[te] = m.slope * m.score(new), m.bands(new), m.parts(new).to_numpy()
     return score, bands, parts

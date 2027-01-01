@@ -1,4 +1,4 @@
-/* Two Tails: the game and the "How it works" page. Colours, sizes and type come from tokens.css. */
+/* Two Tails: the game and the reading pages. Colours, sizes and type come from tokens.css. */
 
 body { min-height: 100dvh; display: flex; flex-direction: column; background: var(--grain), var(--color-paper); font-weight: 450; }
 h1, h2, h3 { font-weight: 650; }
@@ -74,7 +74,7 @@ td:first-child > .pull { right: 0; transform-origin: right; } td:last-child > .p
 /* The end of a game */
 .end { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--space-2xl); row-gap: var(--space-2xl); align-items: start; }
 .end__main { margin-top: calc(var(--space-2xl) + var(--space-lg)); display: grid; gap: var(--space-xl); min-width: 0; }
-.money { font-size: var(--text-xl); line-height: 1.35; font-weight: 550; letter-spacing: -0.01em; max-width: 30ch; text-wrap: balance; }
+.money { overflow-wrap: anywhere; font-size: var(--text-xl); line-height: 1.35; font-weight: 550; letter-spacing: -0.01em; max-width: 30ch; text-wrap: balance; }
 .money + .small { margin-top: var(--space-xs); }
 .small { color: var(--color-muted); max-width: 56ch; line-height: 1.5; }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center; }
@@ -101,7 +101,7 @@ td:first-child > .pull { right: 0; transform-origin: right; } td:last-child > .p
 
 .notice { margin-top: var(--space-3xl); font-size: var(--text-lg); max-width: 48ch; }
 .foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-lg); padding-block: var(--space-lg); color: var(--color-muted); font-size: var(--text-sm); }
-.foot a { display: inline-block; padding-block: var(--space-xs); }
+.foot__links a { white-space: nowrap; display: inline-block; padding-block: var(--space-xs); }
 
 /* Waiting for the first pair */
 .is-loading .pet { cursor: progress; --edge: 6px; translate: none; } .is-loading .pet__name::before { content: ""; width: 45%; height: 1em; border-radius: 8px; background: var(--color-paper-3); }
@@ -114,7 +114,7 @@ td:first-child > .pull { right: 0; transform-origin: right; } td:last-child > .p
 }
 
 /* Where the button would fall below the screen, it stays at the bottom edge instead */
-@media (max-width: 43.75rem), (max-height: 49rem) {
+@media (max-width: 43.75rem), (max-height: 56rem) {
   .after { position: fixed; inset: auto 0 0; z-index: var(--z-sticky); min-height: 0; margin: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-items: start; text-align: left; gap: var(--space-sm); padding: var(--space-sm) max(var(--gutter), (100% - var(--container)) / 2 + var(--gutter)) calc(var(--space-md) + env(safe-area-inset-bottom)); background: var(--color-paper); box-shadow: 0 -1px 0 0 var(--color-rule); }
   .after p { max-width: 60ch; text-wrap: pretty; } .after:empty { display: none; }
   body:has(.pair.is-answered) { padding-bottom: 6.5rem; }
@@ -155,6 +155,31 @@ td:first-child > .pull { right: 0; transform-origin: right; } td:last-child > .p
 .figures caption { text-align: left; color: var(--color-muted); padding-bottom: var(--space-sm); }
 .figures th, .figures td { padding: var(--space-sm) var(--space-2xs) var(--space-sm) 0; border-bottom: 1px solid var(--color-rule); text-align: right; font-weight: 500; line-height: 1.3; }
 .figures th:first-child { text-align: left; width: 50%; } .figures thead th { color: var(--color-muted); } .figures tbody tr:last-child > * { border-bottom: 0; border-top: 2px solid var(--color-ink); font-weight: 650; }
-.credits { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--space-xl); color: var(--color-ink-2); }
-.credits li { break-inside: avoid; line-height: 1.4; overflow-wrap: anywhere; } .credits a { display: inline-block; padding-block: var(--space-xs); min-width: 2rem; }
-@media (max-width: 43.75rem) { .read { gap: var(--space-xl); padding-block: var(--space-xl) var(--space-2xl); } .read section { grid-template-columns: minmax(0, 1fr); } .read section > :not(h2) { grid-column: 1; } .credits { columns: 1; } }
+.figures--pets th:first-child { width: 70%; } .figures--pets tbody tr:last-child > * { border-top: 0; font-weight: 500; }
+.sim { display: inline-block; padding: 1px var(--space-xs); border-radius: 7px; background: var(--color-ink); color: var(--color-paper); font-weight: 600; }
+
+/* The sponsor and shelter pages: a few boxes to fill in, and what comes out */
+.read section > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+.read section > div > p { max-width: 62ch; line-height: 1.5; }
+.form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); padding: var(--space-lg); border-radius: var(--radius-card); background: var(--grain), var(--color-card); box-shadow: 0 6px 0 0 var(--color-edge), 0 16px 26px -12px color-mix(in oklab, var(--color-ink) 34%, transparent); }
+.ask { display: grid; align-content: end; gap: var(--space-2xs); min-width: 0; } 
+.ask label { font-weight: 600; line-height: 1.25; }
+.ask input, .ask select { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-sm); border: 1px solid var(--color-muted); border-radius: 12px; background: var(--color-fringe); color: var(--color-ink); font: inherit; font-weight: 500; }
+.ask input::placeholder { color: var(--color-muted); opacity: 1; }
+.ask :focus-visible, .ticks :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ticks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); margin: 0; padding: 0; border: 0; min-width: 0; }
+.ticks label { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 40px; cursor: pointer; } .ticks input { width: 22px; height: 22px; margin: 0; accent-color: var(--color-accent-2); }
+.result { display: grid; gap: var(--space-xs); min-height: 6.5rem; align-content: start; } .read .money { max-width: 34ch; }
+.line { list-style: none; margin: 0; padding: 0; display: grid; }
+.line li { display: grid; grid-template-columns: 56px minmax(0, 8rem) minmax(0, 1fr) 3rem; align-items: center; gap: var(--space-md); padding: var(--space-xs); border-bottom: 1px solid var(--color-rule); font-variant-numeric: tabular-nums; }
+.line li > :last-child { text-align: right; } .line b { font-weight: 600; overflow-wrap: anywhere; line-height: 1.2; }
+.line img, .line__blank { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; } .line__blank { display: grid; place-items: center; background: var(--color-ink); color: var(--color-paper); font-weight: 650; font-size: var(--text-lg); }
+.line__bar { height: 10px; border-radius: 5px; background: linear-gradient(var(--color-accent-2) 0 0) 0 / calc(100% * var(--share)) 100% no-repeat, var(--color-paper-3); }
+.line .is-mine { background: var(--color-field); border-radius: 16px; border-bottom-color: transparent; }
+.foot__links { display: flex; flex-wrap: wrap; gap: 0 var(--space-lg); }
+.recap__others { display: block; color: var(--color-muted); font-size: var(--text-sm); } .recap__others:empty { display: none; }
+@media (max-width: 43.75rem) { .read { gap: var(--space-xl); padding-block: var(--space-xl) var(--space-2xl); } .read section { grid-template-columns: minmax(0, 1fr); } .read section > :not(h2) { grid-column: 1; }
+  .ask--wide { grid-column: 1 / -1; } .form { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-md); gap: var(--space-md) var(--space-sm); } .ticks { gap: 0 var(--space-md); }
+  .line li { grid-template-columns: 44px minmax(0, 5.5rem) minmax(0, 1fr) 2.6rem; gap: var(--space-sm); } .line img, .line__blank { width: 44px; height: 44px; }
+}
+@media (max-width: 22rem) { .form { grid-template-columns: minmax(0, 1fr); } .line li { grid-template-columns: 44px minmax(0, 1fr) 2.6rem; } .line__bar { display: none; } .figures { font-size: var(--text-sm); } .figures th, .figures td { padding-right: 0; } }

@@ -6,3 +6,8 @@ pandas==3.1.2
 scikit-learn==1.9.1
 scipy==1.17.1
 pytest==9.2.0
+
+# Only for turning photos into numbers (twotails/photos.py), a big download:
+# torch==2.16.0
+# timm==1.0.32
+# pillow==13.0.0

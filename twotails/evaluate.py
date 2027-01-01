@@ -10,6 +10,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .data import N_BANDS
 from .model import chance_first
+from .photos import learn_look
 
 
 def _wins(fast: np.ndarray, slow: np.ndarray) -> float:
@@ -37,9 +38,9 @@ def pair_accuracy(score, band, species=None, min_gap: int = 2) -> float:
     return right / total if total else float("nan")
 
 
-def baselines(d: pd.DataFrame, x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, folds: int = 5) -> dict:
+def baselines(d: pd.DataFrame, x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, seen: np.ndarray | None = None, folds: int = 5) -> dict:
     """Simple ways to answer, each tested on rescuers it never saw."""
-    table, line, apart = np.zeros(len(band)), np.zeros(len(band)), np.zeros(len(band))
+    table, line, apart, photo = np.zeros((4, len(band)))
     age = pd.cut(d.Age, [-1, 1, 3, 6, 12, 36, 999], labels=False).to_numpy()
     cell = d.Type.to_numpy() * 10 + age
     logs = x.assign(age_months=np.log1p(x.age_months), photos=np.log1p(x.photos), words=np.log1p(x.words), fee=np.log1p(x.fee))
@@ -52,6 +53,9 @@ def baselines(d: pd.DataFrame, x: pd.DataFrame, band: np.ndarray, groups: np.nda
         mean = pd.Series(-band[tr]).groupby(cell[tr]).mean()
         table[te] = pd.Series(cell[te]).map(mean).fillna(-band[tr].mean())
         line[te], apart[te] = fit(logs.to_numpy(), tr, te), fit(twice, tr, te)
+        if seen is not None:
+            look, _ = learn_look(seen[tr], x.is_cat.iloc[tr], -band[tr].astype(float), groups[tr])
+            photo[te] = np.nan_to_num(look.read(seen[te], x.is_cat.iloc[te])[:, 0], nan=look.base)
     return {
         "coin flip": np.zeros(len(band)),
         "more photos first": d.PhotoAmt.to_numpy(float),
@@ -59,6 +63,7 @@ def baselines(d: pd.DataFrame, x: pd.DataFrame, band: np.ndarray, groups: np.nda
         "age and species table": table,
         "straight-line model": line,
         "the same, cats and dogs apart": apart,
+        **({} if seen is None else {"the first photo and nothing else": photo}),
     }
 
 

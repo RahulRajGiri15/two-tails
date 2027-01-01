@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For sponsors: buy a day of Two Tails</title>
+<meta name="description" content="One sponsor pays for a whole day of the game. Set a price and a limit, and see what players would see. A test page, nothing can be bought.">
+<link rel="canonical" href="https://rahulrajgiri15.github.io/two-tails/sponsor.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rahulrajgiri15.github.io/two-tails/sponsor.html">
+<meta property="og:title" content="For sponsors: buy a day of Two Tails">
+<meta property="og:description" content="Five pairs of real rescue pets a day. Guess which one found a home first, and try to beat the AI.">
+<meta property="og:image" content="https://rahulrajgiri15.github.io/two-tails/img/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5d31f">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="module" src="js/sponsor.js"></script>
+</head>
+<body class="page">
+<div class="field">
+  <header class="bar container">
+    <a class="wordmark" href="./" aria-label="Two Tails, today’s game">Two Tails</a>
+    <nav class="bar__links" aria-label="Main"><a href="./">Play today’s game</a></nav>
+  </header>
+  <div class="head container"><div class="head__words">
+    <h1>Buy one day of the game.</h1>
+    <p class="head__sub">One name a day, shown to people who just finished a game. This is a test page. Nothing can be bought.</p>
+  </div></div>
+  <div class="tear" aria-hidden="true"></div>
+</div>
+<main class="container read">
+  <section>
+    <h2>Try your own day</h2>
+    <div>
+      <form class="form" id="form" autocomplete="off">
+        <p class="ask ask--wide"><label for="name">Name of the sponsor</label><input id="name" maxlength="30" required placeholder="Kopi Corner"></p>
+        <p class="ask"><label for="per">For each finished game, RM</label><input id="per" type="number" min="0.05" max="1" step="0.01" value="0.10" inputmode="decimal" required></p>
+        <p class="ask"><label for="most">The most you pay, RM</label><input id="most" type="number" min="10" max="10000" step="1" value="200" inputmode="numeric" required></p>
+      </form>
+      <div class="result" aria-live="polite">
+        <p class="money" id="line">Kopi Corner pays RM&nbsp;0.10 to Rumah Ekor for your game.</p>
+        <p id="sum">That pays for up to 2,000 finished games. If fewer people play, you pay less.</p>
+      </div>
+      <p class="row"><button class="btn btn--go" type="submit" form="form">Play with this sponsor</button><button class="btn" type="button" id="stop" hidden>Forget my sponsor</button></p>
+      <p class="small">The name stays in this browser. The price of RM&nbsp;0.10 and the shelter, Rumah Ekor, are made up.</p>
+      <noscript><p class="notice">Trying your own day needs JavaScript.</p></noscript>
+    </div>
+  </section>
+  <section>
+    <h2>What you pay for</h2>
+    <div>
+      <table class="figures">
+        <caption><span class="sim">Simulated</span> One day with 1,000 made-up players, 50 of them bots, at RM&nbsp;0.10 a game.</caption>
+        <thead><tr><th scope="col">The morning after</th><th scope="col">Games</th></tr></thead>
+        <tbody>
+<!-- bill -->
+<tr><th scope="row">Finished</th><td>1,000</td></tr>
+<tr><th scope="row">Held back by the bot check</th><td>53</td></tr>
+<tr><th scope="row">Paid for</th><td>947</td></tr>
+<tr><th scope="row">Your bill</th><td>RM&nbsp;94.70</td></tr>
+<!-- end bill -->
+        </tbody>
+      </table>
+<!-- misses -->
+<p>The check held back 31 of the 50 bots, and 22 of the 950 people by mistake. So you still paid for 19 bot games. A careful bot needs up to two weeks to give itself away.</p>
+<!-- end misses -->
+    </div>
+  </section>
+  <section>
+    <h2>What you never get</h2>
+    <p>No names, no email addresses, and no way to follow players around the web. You get a count, the same one the shelter sees.</p>
+  </section>
+</main>
+<footer class="foot container"><p>Two Tails, a test version. Pets from PetFinder.my.</p><nav class="foot__links" aria-label="More"><a href="how.html">How it works</a><a href="shelter.html">For shelters</a></nav></footer>
+</body>
+</html>

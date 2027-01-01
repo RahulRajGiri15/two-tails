@@ -95,9 +95,9 @@ def test_unknown_bot_kind():
         b.bot(np.random.default_rng(0), 1, "nobody")
 
 
-def test_the_files_on_the_site_come_from_this_code():
-    """If this fails, run: python -m twotails.export_game"""
-    check, examples = export_game.export_check()
+def test_the_files_on_the_site_come_from_this_code(usual_people):
+    """If this fails, run: python -m twotails.export_game --only check"""
+    check, examples = export_game.export_check(usual_people)
     saved = json.loads((ROOT / "web" / "data" / "check.json").read_text(encoding="utf-8"))
     assert saved["rule"] == check["rule"]
     for size, u in saved["usual"].items():

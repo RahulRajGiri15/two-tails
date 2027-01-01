@@ -1,27 +1,14 @@
 import * as g from './game.js';
 import { verdict } from './check.js';
+import { send } from './counter.js';
+import { SHELTER } from './settings.js';
+import { $, h, keep, load, looks, photo, ringgit, sponsor, worker } from './ui.js';
 
-// The sponsor and the shelter are invented. Real ones would come from a small settings file.
-const SPONSOR = { name: 'Kampung Kibble', shelter: 'Rumah Ekor', perGame: 'RM 0.10' };
-const LABELS = { age: 'Age', breed: 'Breed', coat: 'Coat', gender: 'Sex', size: 'Size', care: 'Care', photos: 'Photos', story: 'Story', fee: 'Fee' };
-const SPOKEN = { age: 'age', breed: 'breed', coat: 'coat', gender: 'sex', size: 'size', care: 'care', photos: 'the number of photos', story: 'the length of the story', fee: 'the fee' };
+const LABELS = { age: 'Age', photos: 'Photos', breed: 'Breed', coat: 'Coat', care: 'Care', gender: 'Sex', size: 'Size', story: 'Story', fee: 'Fee' };
+const SPOKEN = { age: 'age', breed: 'breed', coat: 'coat', gender: 'sex', size: 'size', care: 'care', photos: 'the number of photos', look: 'the first photo', story: 'the length of the story', fee: 'the fee' };
 const KEY = 'two-tails.1';
 
-const $ = (id) => document.getElementById(id);
 const stage = $('stage'), head = $('head'), question = $('question'), sub = $('sub');
-
-/** Build an element. Text always goes in as text, never as HTML. */
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'style') for (const [n, x] of Object.entries(v)) el.style.setProperty(n, x);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...kids.flat().filter((x) => x != null && x !== false));
-  return el;
-}
 
 function mark(good) {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
@@ -32,8 +19,8 @@ function mark(good) {
 const pip = (state) => h('span', { class: `pip${state ? ` pip--${state}` : ''}` }, state === 'right' || state === 'wrong' ? [mark(state === 'right'), h('span', { class: 'visually-hidden' }, state)] : null);
 
 const memory = {
-  read() { try { return g.cleanSave(JSON.parse(localStorage.getItem(KEY)), data); } catch { return { games: {}, seen: [] }; } },
-  write(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } },
+  read: () => g.cleanSave(keep.read(KEY), data),
+  write: (v) => keep.write(KEY, v),
 };
 
 const params = new URLSearchParams(location.search);
@@ -42,8 +29,7 @@ let data, check, set, practice, pairs, play, drawnAt = 0, shownAt = 0;
 const pairIds = () => data.days[set].map(g.pairId);
 
 const outcome = (band) => (band === 4 ? 'Still waiting after 100 days' : `Home ${data.bands[band]}`);
-const looks = (pet) => `${pet.name}, a ${pet.species}, ${pet.facts.coat.toLowerCase()}`;
-const photo = (pet, extra = {}) => h('img', { src: `img/${pet.id}-s.webp`, srcset: `img/${pet.id}-s.webp 400w, img/${pet.id}.webp 720w`, sizes: '(min-width: 75rem) 340px, (min-width: 44rem) 30vw, 46vw', width: 400, height: 500, alt: looks(pet), ...extra });
+const quote = (pet) => `“${pet.note}”`;
 
 function scoreboard(asking = false) {
   const at = play.picks.length, line = (name, good) => h('div', { class: 'score__row' }, h('span', {}, name), pairs.map((p, i) => pip(i < at ? (good(p, i) ? 'right' : 'wrong') : i === at && asking && name === 'You' ? 'now' : '')));
@@ -60,11 +46,11 @@ function save() {
 }
 
 function facts(p, answered) {
-  const most = Math.max(...p.tilt.map((t) => Math.abs(t.lean)), 0.001);
+  const leans = g.rows(p.tilt), most = Math.max(...Object.keys(LABELS).map((k) => Math.abs(leans[k] ?? 0)), 0.001);
   const pull = (key, side) => {
-    const t = answered && p.tilt.find((x) => x.fact === key);
-    if (!t || (side === 'left' ? t.lean <= 0 : t.lean >= 0)) return null;
-    return [h('span', { class: 'pull', 'aria-hidden': 'true', style: { '--pull': Math.abs(t.lean) / most, '--i': Object.keys(LABELS).indexOf(key) } }), h('span', { class: 'visually-hidden' }, `, pulls towards ${p[side].name}`)];
+    const lean = answered && leans[key] || 0;
+    if (side === 'left' ? lean <= 0 : lean >= 0) return null;
+    return [h('span', { class: 'pull', 'aria-hidden': 'true', style: { '--pull': Math.abs(lean) / most, '--i': Object.keys(LABELS).indexOf(key) } }), h('span', { class: 'visually-hidden' }, `, pulls towards ${p[side].name}`)];
   };
   const rows = Object.entries(LABELS).map(([k, label]) => h('tr', {}, h('td', {}, p.left.facts[k], pull(k, 'left')), h('th', { scope: 'row' }, label), h('td', {}, p.right.facts[k], pull(k, 'right'))));
   return h('table', {}, h('colgroup', {}, h('col'), h('col', { class: 'mid' }), h('col')), h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, p.left.name), h('th', { scope: 'col' }, 'Fact'), h('th', { scope: 'col' }, p.right.name))), h('tbody', {}, rows));
@@ -76,7 +62,7 @@ function ask() {
   if (at > 0 || practice) sub.textContent = `${practice ? 'Practice game, pair' : 'Pair'} ${at + 1} of ${g.ROUNDS}`;
   scoreboard(true);
   const pet = (side) => h('button', { class: 'pet', type: 'button', 'data-side': side, 'aria-label': `Choose ${looks(p[side])}`, onclick: (e) => choose(side, e) }, h('span', { class: 'pet__photo' }, photo(p[side], { fetchpriority: 'high' })), h('span', { class: 'pet__name' }, p[side].name));
-  const note = (side) => h('p', { class: 'note', 'data-side': side }, p[side].note);
+  const note = (side) => h('p', { class: 'note', 'data-side': side }, quote(p[side]));
   const el = h('div', { class: 'pair' }, pet('left'), h('div', { class: 'facts' }, facts(p, false), h('div', { class: 'after' })), pet('right'), note('left'), note('right'));
   stage.replaceChildren(el);
   drawnAt = performance.now(); shownAt = 0;
@@ -148,9 +134,10 @@ function finish() {
   const misses = Object.values(games).filter((x) => x.done && x.v === data.version).flatMap((x) => x.picks.map((pick, i) => ({ pick, pair: g.readPair(data.days[x.set][i], data.pets) }))).filter((x) => x.pick !== x.pair.first).map((x) => ({ tilt: x.pair.tilt, pick: x.pick }));
   const spot = g.blindSpot(misses);
 
-  const money = practice ? null : h('div', {},
-    h('p', { class: 'money' }, play.counts ? `${SPONSOR.name} pays ${SPONSOR.perGame} to ${SPONSOR.shelter} for your game.` : 'We could not count this game.'),
-    h('p', { class: 'small' }, play.counts ? 'All of this is made up while we test, and no money moves. Your score changes nothing: every finished game pays the same.' : `${play.why} Sponsors only pay for people. ${play.next}`));
+  const payer = sponsor(), money = practice ? null : h('div', {},
+    h('p', { class: 'money' }, play.counts ? `${payer.name} pays ${ringgit(payer.perGame)} to ${SHELTER} for your game.` : 'We could not count this game.'),
+    h('p', { class: 'small' }, play.counts ? `${payer.trial ? 'You typed in this sponsor yourself. The' : 'The sponsor, the'} shelter and the money are made up, and no money moves. Your score changes nothing: every finished game pays the same.` : `${play.why} Sponsors only pay for people. ${play.next}`),
+    payer.trial ? h('p', { class: 'small' }, h('a', { href: 'sponsor.html' }, 'Change the sponsor')) : null);
   const said = h('p', { class: 'small', role: 'status' });
   const share = h('button', { class: 'btn btn--go', type: 'button', onclick: async () => {
     const text = g.shareText({ number: practice ? `practice ${set + 1}` : number, picks: play.picks, pairs, url: location.origin + location.pathname });
@@ -161,17 +148,21 @@ function finish() {
   } }, 'Share my result');
 
   const recap = h('table', { class: 'recap' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Home first'), h('th', { scope: 'col' }, 'You'), h('th', { scope: 'col' }, 'AI'))),
-    h('tbody', {}, pairs.map((p, i) => { const a = p[p.first], b = p[p.first === 'left' ? 'right' : 'left']; return h('tr', {}, h('td', {}, h('div', { class: 'recap__pair' }, photo(a, { alt: '', sizes: '48px' }), h('span', {}, h('b', {}, a.name), ` before ${b.name}`))), h('td', {}, pip(play.picks[i] === p.first ? 'right' : 'wrong')), h('td', {}, pip(p.model === p.first ? 'right' : 'wrong'))); })));
+    h('tbody', {}, pairs.map((p, i) => { const a = p[p.first], b = p[p.first === 'left' ? 'right' : 'left']; return h('tr', {}, h('td', {}, h('div', { class: 'recap__pair' }, photo(a, { alt: '' }), h('span', {}, h('b', {}, a.name), ` before ${b.name}`, h('small', { class: 'recap__others', 'data-pair': i })))), h('td', {}, pip(play.picks[i] === p.first ? 'right' : 'wrong')), h('td', {}, pip(p.model === p.first ? 'right' : 'wrong'))); })));
 
   const status = h('p', { role: 'status' });
   const card = h('aside', { class: 'look', 'aria-label': `A second look at ${look.pet.name}` },
-    h('div', { class: 'look__photo' }, photo(look.pet, { sizes: '(min-width: 44rem) 40vw, 92vw' }), h('span', { class: `tag tag--${look.pet.band === 4 ? 'waiting' : 'home'}` }, outcome(look.pet.band))),
-    h('div', { class: 'look__words' }, h('h2', {}, `Give ${look.pet.name} a second look`), h('p', {}, `${look.missed ? `You thought ${she ? 'she' : 'he'} would go first. ` : ''}${look.pet.note}`),
-      h('button', { class: 'btn', type: 'button', onclick: () => { status.textContent = 'This is a test version. Nothing was paid.'; } }, `Give RM 5 for pets like ${she ? 'her' : 'him'}`), status));
+    h('div', { class: 'look__photo' }, photo(look.pet), h('span', { class: `tag tag--${look.pet.band === 4 ? 'waiting' : 'home'}` }, outcome(look.pet.band))),
+    h('div', { class: 'look__words' }, h('h2', {}, `Give ${look.pet.name} a second look`), h('p', {}, `${look.missed ? `You thought ${she ? 'she' : 'he'} would go first. ` : ''}${quote(look.pet)}`),
+      h('button', { class: 'btn', type: 'button', onclick: () => { status.textContent = 'This is a test version. Nothing was paid.'; } }, `Give RM 5 for pets like ${she ? 'her' : 'him'}`), status,
+      h('p', { class: 'small' }, `${look.pet.name} was listed some years ago. `, h('a', { href: 'https://www.petfinder.my/', rel: 'noopener' }, 'See who is waiting now'), '.')));
 
   const others = h('section', { class: 'practice' }, h('h2', {}, 'Play a practice game'), h('div', { class: 'row' }, data.days.map((_, i) => h('a', { class: 'btn', href: `?practice=${i + 1}`, 'aria-label': `Practice game ${i + 1}`, 'aria-current': practice && i === set ? 'true' : null }, String(i + 1))), practice ? h('a', { class: 'btn', href: './' }, 'Today’s game') : null));
   stage.replaceChildren(h('div', { class: 'end' }, h('div', { class: 'end__main' }, money, h('div', {}, h('div', { class: 'row' }, share), said), recap, spot ? h('p', { class: 'small' }, `What has fooled you most so far: ${SPOKEN[spot.fact]}, in ${spot.times} of ${spot.of} misses.`) : null), card, others));
   showStreak();
+  if (!practice) send(play, today).then((others) => {
+    for (const el of stage.querySelectorAll('.recap__others')) if (others) el.textContent = `${Math.round(others[el.dataset.pair] * 100)}% got this`;
+  });
 }
 
 function showStreak() {
@@ -186,8 +177,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function start() {
-  const get = async (f) => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
-  [data, check] = await Promise.all([get('data/game.json'), get('data/check.json')]);
+  [data, check] = await load('data/game.json', 'data/check.json');
   const wanted = Number(params.get('practice'));
   practice = Number.isInteger(wanted) && wanted >= 1 && wanted <= data.days.length;
   const memo = memory.read(), last = memo.games[today], saved = practice || last?.v !== data.version ? null : last;
@@ -209,4 +199,4 @@ start().catch((e) => {
   stage.replaceChildren(h('div', { class: 'notice' }, h('p', {}, 'Check your connection, then try again.'), h('p', {}, h('button', { class: 'btn btn--go', type: 'button', onclick: () => location.reload() }, 'Try again'))));
 });
 
-if ('serviceWorker' in navigator && (!/^(localhost|127\.)/.test(location.hostname) || params.has('offline'))) navigator.serviceWorker.register('sw.js');
+worker();

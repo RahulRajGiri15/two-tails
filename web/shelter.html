@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For shelters: what Two Tails gives you</title>
+<meta name="description" content="See which waiting pets should be shown first, what people misjudge, and the money from a week of games. The pet check is real, the money is simulated.">
+<link rel="canonical" href="https://rahulrajgiri15.github.io/two-tails/shelter.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rahulrajgiri15.github.io/two-tails/shelter.html">
+<meta property="og:title" content="For shelters: what Two Tails gives you">
+<meta property="og:description" content="Five pairs of real rescue pets a day. Guess which one found a home first, and try to beat the AI.">
+<meta property="og:image" content="https://rahulrajgiri15.github.io/two-tails/img/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5d31f">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/model.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="module" src="js/shelter.js"></script>
+</head>
+<body class="page">
+<div class="field">
+  <header class="bar container">
+    <a class="wordmark" href="./" aria-label="Two Tails, today’s game">Two Tails</a>
+    <nav class="bar__links" aria-label="Main"><a href="./">Play today’s game</a></nav>
+  </header>
+  <div class="head container"><div class="head__words">
+    <h1>Which pet needs a second look first?</h1>
+    <p class="head__sub">Describe one of yours. A small AI puts it in line with real pets that waited.</p>
+  </div></div>
+  <div class="tear" aria-hidden="true"></div>
+</div>
+<main class="container read">
+  <section>
+    <h2>Add a pet</h2>
+    <div>
+      <form class="form" id="form" autocomplete="off">
+        <p class="ask"><label for="name">Name</label><input id="name" maxlength="16" value="Mochi"></p>
+        <p class="ask"><label for="species">Cat or dog</label><select id="species"><option value="cat">Cat</option><option value="dog">Dog</option></select></p>
+        <p class="ask"><label for="age">Age in months</label><input id="age" type="number" min="0" max="240" value="18" inputmode="numeric" required></p>
+        <p class="ask"><label for="photos">Photos</label><input id="photos" type="number" min="0" max="30" value="2" inputmode="numeric" required></p>
+        <p class="ask"><label for="words">Words in the story</label><input id="words" type="number" min="0" max="900" value="40" inputmode="numeric" required></p>
+        <p class="ask"><label for="fee">Fee, RM</label><input id="fee" type="number" min="0" max="3000" value="0" inputmode="numeric" required></p>
+        <p class="ask"><label for="size">Grown-up size</label><select id="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option><option value="very large">Very large</option></select></p>
+        <p class="ask"><label for="hair">Hair</label><select id="hair"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select></p>
+        <p class="ask"><label for="colours">Colours</label><select id="colours"><option value="black">Only black</option><option value="1">One other</option><option value="2" selected>Two</option><option value="3">Three</option></select></p>
+        <fieldset class="ticks"><legend class="visually-hidden">More about the pet</legend>
+          <label><input type="checkbox" id="female" checked> Female</label><label><input type="checkbox" id="pure"> Pure breed</label><label><input type="checkbox" id="vaccinated"> Vaccinated</label><label><input type="checkbox" id="dewormed"> Dewormed</label><label><input type="checkbox" id="neutered"> Neutered</label><label><input type="checkbox" id="hurt"> Injured</label>
+        </fieldset>
+      </form>
+      <p class="money" id="answer" aria-live="polite">Loading the AI.</p>
+      <ol class="line" id="line" aria-label="Chance of still waiting after 100 days"></ol>
+      <p class="small">The pet at the top is the one to show people first. Your pet stays in this browser. The others are real listings from PetFinder.my that were still waiting after 100 days.</p>
+      <p class="small">Read it as a hint. This AI goes by the facts alone and never sees a photo, unlike the one in the game. It learned from 14,993 listings, and of two real pets of the same kind, with clearly different waits, it names the quicker one 70.1% of the time. It cannot tell you that more photos or a lower fee would change anything.</p>
+      <noscript><style>#answer { display: none; }</style><p class="notice">Adding a pet needs JavaScript.</p></noscript>
+    </div>
+  </section>
+  <section>
+    <h2>What people misjudge</h2>
+    <div>
+      <table class="figures figures--pets">
+        <caption id="guess-note"><span class="sim">Simulated</span> The week’s five hardest pairs for 1,000 made-up players. Real guesses will take their place once the counter is switched on.</caption>
+        <thead><tr><th scope="col">Home first</th><th scope="col">Got it right</th></tr></thead>
+        <tbody id="guesses">
+<!-- guesses -->
+<tr><th scope="row">Milo before Poppy</th><td>31%</td></tr>
+<tr><th scope="row">Ketot before Kasik</th><td>38%</td></tr>
+<tr><th scope="row">Harley before Lulu</th><td>42%</td></tr>
+<tr><th scope="row">Ketot before Pesar</th><td>43%</td></tr>
+<tr><th scope="row">Pixy before Jerry</th><td>44%</td></tr>
+<!-- end guesses -->
+        </tbody>
+      </table>
+      <p>When most people pick the wrong animal, they are missing something about the right one. That may be worth a line in its story.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Your money</h2>
+    <div>
+      <table class="figures">
+        <caption><span class="sim">Simulated</span> A week of made-up players at RM&nbsp;0.10 a game. No money moves.</caption>
+        <thead><tr><th scope="col">Day</th><th scope="col">Games</th><th scope="col">Counted</th><th scope="col">For you</th></tr></thead>
+        <tbody>
+<!-- week -->
+<tr><th scope="row">Monday</th><td>673</td><td>642</td><td>RM&nbsp;64.20</td></tr>
+<tr><th scope="row">Tuesday</th><td>516</td><td>493</td><td>RM&nbsp;49.30</td></tr>
+<tr><th scope="row">Wednesday</th><td>718</td><td>680</td><td>RM&nbsp;68.00</td></tr>
+<tr><th scope="row">Thursday</th><td>722</td><td>692</td><td>RM&nbsp;69.20</td></tr>
+<tr><th scope="row">Friday</th><td>812</td><td>775</td><td>RM&nbsp;77.50</td></tr>
+<tr><th scope="row">Saturday</th><td>815</td><td>782</td><td>RM&nbsp;78.20</td></tr>
+<tr><th scope="row">Sunday</th><td>913</td><td>872</td><td>RM&nbsp;87.20</td></tr>
+<tr><th scope="row">The week</th><td>5,169</td><td>4,936</td><td>RM&nbsp;493.60</td></tr>
+<!-- end week -->
+        </tbody>
+      </table>
+      <p>You do nothing to take part, and it costs you nothing. Games by new players should wait two weeks before they are paid out, because a careful bot takes that long to spot.</p>
+    </div>
+  </section>
+</main>
+<footer class="foot container"><p>Two Tails, a test version. Pets from PetFinder.my.</p><nav class="foot__links" aria-label="More"><a href="how.html">How it works</a><a href="sponsor.html">For sponsors</a></nav></footer>
+</body>
+</html>

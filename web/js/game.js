@@ -35,9 +35,16 @@ export function readPair(pair, pets) {
 export const score = (picks, pairs) => picks.filter((p, i) => p === pairs[i].first).length;
 export const modelScore = (pairs) => pairs.filter((p) => p.model === p.first).length;
 
-/** The fact that pulled hardest towards one side. */
+/** How far each row of the table leans. What the first photo looks like goes with the number of photos. */
+export function rows(tilt) {
+  const out = {};
+  for (const t of tilt) { const row = t.fact === 'look' ? 'photos' : t.fact; out[row] = (out[row] ?? 0) + t.lean; }
+  return out;
+}
+
+/** The fact that pulled hardest towards one side. Both animals are the same species, so that is never a reason. */
 export function strongest(tilt, side) {
-  const wanted = tilt.filter((t) => t.fact !== 'the rest' && (side === 'left' ? t.lean > 0 : t.lean < 0));
+  const wanted = tilt.filter((t) => t.fact !== 'the rest' && t.fact !== 'species' && (side === 'left' ? t.lean > 0 : t.lean < 0));
   return wanted.sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean))[0]?.fact ?? null;
 }
 

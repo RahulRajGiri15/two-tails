@@ -1,0 +1,22 @@
+name = "two-tails-counter"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+send_metrics = false
+
+# The address of the game, without a path or a last slash. Only this page may send games.
+[vars]
+SITE = "https://rahulrajgiri15.github.io"
+
+[triggers]
+crons = ["17 3 * * *"]  # deletes games older than 30 days
+
+[[d1_databases]]
+binding = "DB"
+database_name = "two-tails"
+database_id = "00000000-0000-0000-0000-000000000000" # put the id from "wrangler d1 create" here
+
+# 20 games a minute from one connection, so a whole office can still play.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

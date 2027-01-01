@@ -3,7 +3,9 @@
 Left out on purpose:
 - RescuerID and how many pets a rescuer has listed. It predicts well, but it counts listings
   posted later, so it would not be known on the day a pet is listed.
-- Photos and text content. The first version only uses facts a player can see on the card.
+- What the story says. Only its length is used.
+
+What the first photo looks like comes from photos.py, and only when the photos are at hand.
 """
 from __future__ import annotations
 
@@ -25,8 +27,10 @@ GROUPS: dict[str, list[str]] = {
     "fee": ["fee"],
     "story": ["words"],
     "species": ["is_cat"],
+    "look": ["look"],
 }
-FEATURES = [f for fs in GROUPS.values() for f in fs]
+# What can be known without opening a photo.
+FEATURES = [f for g, fs in GROUPS.items() if g != "look" for f in fs]
 
 
 def _yes(s: pd.Series) -> pd.Series:
@@ -59,10 +63,6 @@ def build(d: pd.DataFrame) -> pd.DataFrame:
     return x[FEATURES].astype(float)
 
 
-def group_matrix() -> np.ndarray:
+def group_matrix(columns: list[str] = FEATURES) -> np.ndarray:
     """Rows are explanation groups, columns are features: 1 where the feature is in the group."""
-    m = np.zeros((len(GROUPS), len(FEATURES)))
-    for i, fs in enumerate(GROUPS.values()):
-        for f in fs:
-            m[i, FEATURES.index(f)] = 1
-    return m
+    return np.array([[float(c in fs) for c in columns] for fs in GROUPS.values()])

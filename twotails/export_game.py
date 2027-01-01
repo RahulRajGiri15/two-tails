@@ -1,47 +1,63 @@
-"""Write the files the web page loads.
+"""Write the files the web pages load.
 
-    python -m twotails.export_game                 everything, less than a minute
-    python -m twotails.export_game --only game     just the pairs, a few seconds
-    python -m twotails.export_game --find-draw     repeat the search behind DRAW
+    python -m twotails.export_game --data path/to/train.csv --photo-numbers data/photo_numbers.npz
+    ... --photos path/to/train_images    also cut the photos again
+    python -m twotails.export_game --only check      just the bot check and the simulated players, needs no data
 
-The page does no machine learning of its own for the daily game. It gets five pairs a day, how
-sure the model was, and how each fact tipped the pair. It also gets the bot check, which runs
-in the browser. The photo credits and the bot table are written straight into how.html, so they
-can be read without JavaScript.
+The daily game does no machine learning in the browser. It gets five pairs a day, how sure the
+model was, and how each fact tipped the pair. Every animal is scored by a model that never saw its
+rescuer. Without --photo-numbers the model goes by the facts alone. The shelter page gets a small
+model of its own that knows only the facts, because nobody uploads a photo there. The bot table is written straight into
+how.html, and the simulated numbers into the sponsor and shelter pages, so they can be read without
+JavaScript.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import re
-from functools import cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from . import botcheck, data, features, pairs, synth
+from . import botcheck, data, features, pairs, photos, simulated, synth
 from .explain import tilt
-from .model import ListingModel
+from .model import ListingModel, out_of_fold
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = {1: "Small", 2: "Medium", 3: "Large", 4: "Very large"}
+HAIR = {1: "short", 2: "medium", 3: "long"}
 SPECIES = {1: "dog", 2: "cat"}
 DAYS = 7
-# The made-up outcomes come from one random draw, picked by find_draw() below.
-DRAW = 161
+# Words in a listing that could lead to a person. A quote with any of these is refused.
+PRIVATE = re.compile(r"\d{4}|@|http|www|\.com|call|contact|whats|sms|e-?mail|facebook|instagram|\b(?:mr|mrs|ms|dr|jalan|taman|road|street)\b", re.I)
 
 
-def read_demo(path: Path) -> tuple[pd.DataFrame, list[dict]]:
-    raw = json.loads(path.read_text(encoding="utf-8"))["listings"]
-    for p in raw:
-        if p["Words"] < len(p["Note"].split()):
-            raise ValueError(f"{p['Name']}: the note is longer than the story it comes from")
-    d = pd.DataFrame(raw)
-    d["Description"] = [n + " more" * (w - len(n.split())) for n, w in zip(d.Note, d.Words)]
-    return d, raw
+def chosen() -> list[dict]:
+    """The few listings the game shows: an id, a name, a line of their own text, and where to crop."""
+    return json.loads((ROOT / "demo" / "listings.json").read_text(encoding="utf-8"))["listings"]
+
+
+def labels(folder: Path) -> tuple[dict, dict]:
+    """Breed and colour names, from the two small tables that come with the listings."""
+    b, c = pd.read_csv(folder / "breed_labels.csv"), pd.read_csv(folder / "color_labels.csv")
+    return dict(zip(b.BreedID, b.BreedName)), dict(zip(c.ColorID, c.ColorName))
+
+
+def breed_words(p, breeds: dict) -> str:
+    soft = lambda n: n.capitalize() if n.startswith(("Domestic", "Mixed")) else n
+    one, two = soft(breeds.get(p.Breed1, "Mixed breed")), soft(breeds.get(p.Breed2, ""))
+    if not two or two == one:
+        return one
+    return f"{one} mix" if two == "Mixed breed" else f"{two} mix" if one == "Mixed breed" else f"{one} and {two}"
+
+
+def coat_words(p, colours: dict) -> str:
+    names = [colours[c].lower() for c in (p.Color1, p.Color2, p.Color3) if c in colours]
+    text = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{text}, {HAIR[p.FurLength]} hair".capitalize()
 
 
 def age_words(months: int) -> str:
@@ -61,64 +77,45 @@ def care_words(p: dict) -> str:
     elif unsure and not done:
         words = ["not sure"]
     else:
-        words = (done or ["none yet"]) + [f"{w} not sure" for w in unsure]
+        words = (done or ["none yet"]) + (["rest not sure"] if len(done) + len(unsure) == 3 else [f"{w} not sure" for w in unsure])
     if p["Health"] == 2:
         words.append("minor injury")
     return ", ".join(words).capitalize()
 
 
-def card(p: dict, band: int) -> dict:
-    """What the player sees. Each fact is keyed by the group the model explains it with."""
+def card(p, note: str, waits: float, breeds: dict, colours: dict) -> dict:
+    """What the player sees. Each fact is keyed by the group the model explains it with.
+
+    waits is the chance that this animal is still waiting after 100 days, by the facts alone: the
+    shelter page compares it with a pet whose photo it never sees.
+    """
+    words = len(str(p.Description).split())
     return {
-        "id": p["PetID"], "name": p["Name"], "species": SPECIES[p["Type"]], "she": p["Gender"] == 2, "band": int(band), "note": p["Note"],
+        "id": p.PetID, "name": p.Name.strip(), "species": SPECIES[p.Type], "she": p.Gender == 2, "band": int(p.AdoptionSpeed), "waits": round(float(waits), 3), "note": note,
         "facts": {
-            "age": age_words(p["Age"]), "breed": p["BreedText"], "coat": p["CoatText"], "gender": "Female" if p["Gender"] == 2 else "Male",
-            "size": SIZE[p["MaturitySize"]], "care": care_words(p), "photos": f"{p['PhotoAmt']}" + (" and a video" if p["VideoAmt"] else ""),
-            "story": f"{p['Words']} words", "fee": "Free" if p["Fee"] == 0 else f"RM {p['Fee']}",
+            "age": age_words(p.Age), "breed": breed_words(p, breeds), "coat": coat_words(p, colours), "gender": "Female" if p.Gender == 2 else "Male",
+            "size": SIZE[p.MaturitySize], "care": care_words(p._asdict()), "photos": f"{int(p.PhotoAmt)}" + (" and a video" if p.VideoAmt else ""),
+            "story": f"{words} words", "fee": "Free" if p.Fee == 0 else f"RM {p.Fee}",
         },
     }
 
 
-@cache
-def scored():
-    """The demo listings, and what a model trained on 4,000 made-up listings thinks of them."""
-    d, raw = read_demo(ROOT / "demo" / "listings.json")
-    if not data.playable(d).all():
-        raise ValueError(f"not playable: {d.Name[~data.playable(d)].tolist()}")
-    world = synth.listings(4000, seed=7)
-    m = ListingModel().fit(features.build(world), world.AdoptionSpeed.to_numpy(int), data.split_groups(world))
-    x = features.build(d)
-    return d, raw, world.attrs["cuts"], m.parts(x), m.bands(x)
-
-
-def draw_days(seed: int, days: int = DAYS) -> tuple[np.ndarray, pd.DataFrame]:
-    """Give the demo listings made-up outcomes, and pick the days."""
-    d, _, cuts, _, bands = scored()
-    band = synth.outcomes_for(d, cuts, seed)
-    return band, pairs.pick_days(pairs.candidates(band, d.Type, d.RescuerID, bands), days, seed)
-
-
-def find_draw(draws: int = 400) -> int:
-    """The most typical draw: each day, the model is right about as often as it says it is.
-
-    The outcomes of the demo are made up, so some draws flatter the model and some make it look
-    foolish. This one does neither, which also means its score on the demo proves nothing. Only
-    draws that use every animal, show cats and dogs every day and keep within 0.1 of the planned
-    difficulty count.
-    """
-    d = scored()[0]
-    best = (np.inf, -1)
-    for seed in range(draws):
-        try:
-            band, t = draw_days(seed)
-        except ValueError:  # not enough clear pairs in this draw
-            continue
-        sure = np.maximum(t.p_left, 1 - t.p_left)
-        right = (t.p_left > .5).to_numpy() == (band[t.left] < band[t.right])
-        mixed = pd.Series(d.Type.to_numpy()[t.left]).groupby(t.day.to_numpy()).nunique().min() == 2
-        if mixed and len(set(t.left) | set(t.right)) == len(d) and np.abs(sure - np.take(pairs.LADDER, t.slot)).max() <= .1:
-            best = min(best, (float(((right - sure).groupby(t.day).sum() ** 2).sum()), seed))
-    return best[1]
+def pick_chosen(d: pd.DataFrame, picks: list[dict]) -> np.ndarray:
+    """Row numbers of the chosen listings, after checking that each one may be shown."""
+    where = pd.Series(np.arange(len(d)), index=d.PetID)
+    rows = where.reindex([c["id"] for c in picks])
+    if rows.isna().any():
+        raise ValueError(f"not in the data: {[c['name'] for c, r in zip(picks, rows) if pd.isna(r)]}")
+    rows = rows.to_numpy(int)
+    ok = data.playable(d)[rows]
+    for c, r, fine in zip(picks, rows, ok):
+        if not fine:
+            raise ValueError(f"{c['name']} may not be shown")
+        if c["note"] not in " ".join(str(d.Description[r]).split()):
+            raise ValueError(f"{c['name']}: the quote is not in the listing")
+        if PRIVATE.search(c["note"]):
+            raise ValueError(f"{c['name']}: the quote could lead to a person")
+    return rows
 
 
 def version(game: dict) -> str:
@@ -126,23 +123,95 @@ def version(game: dict) -> str:
     return hashlib.sha256(json.dumps([game["pets"], game["days"]], sort_keys=True).encode()).hexdigest()[:10]
 
 
-def build(seed: int = DRAW) -> dict:
-    d, raw, _, parts, _ = scored()
-    band, picked = draw_days(seed)
-    data.check(d.assign(AdoptionSpeed=band))
+def build(d: pd.DataFrame, picks: list[dict], breeds: dict, colours: dict, seen: np.ndarray | None = None, days: int = DAYS, **how) -> dict:
+    """The week of pairs. All listings train the models, and only the chosen ones are shown."""
+    band, groups = d.AdoptionSpeed.to_numpy(int), data.split_groups(d, photos.twins(seen))
+    x = features.build(d)
+    _, bands, parts = out_of_fold(x, band, groups, **how)
+    waits = bands[:, -1]
+    if seen is not None:
+        _, bands, parts = out_of_fold(x, band, groups, seen, **how)
+    rows = pick_chosen(d, picks)
+    week = pairs.pick_days(pairs.candidates(band[rows], d.Type.to_numpy()[rows], groups[rows], bands[rows]), days)
+    week["left"], week["right"] = rows[week.left], rows[week.right]
+    shown, notes = sorted(set(week.left) | set(week.right)), {r: c["note"] for r, c in zip(rows, picks)}
+    ids = d.PetID.to_numpy()
     game = {
-        "source": "made-up listings",
+        "source": "PetFinder.my",
         "bands": data.BANDS,
-        "pets": {p["PetID"]: card(p, b) for p, b in zip(raw, band)},
-        "days": [[{"left": raw[r.left]["PetID"], "right": raw[r.right]["PetID"], "p_left": round(r.p_left, 3),
-                   "tilt": tilt(parts, r.left, r.right)} for r in day.itertuples()] for _, day in picked.groupby("day")],
+        "pets": {ids[r]: card(p, notes[r], waits[r], breeds, colours) for r, p in zip(shown, d.iloc[shown].itertuples(index=False))},
+        "days": [[{"left": ids[r.left], "right": ids[r.right], "p_left": round(r.p_left, 3), "tilt": tilt(parts, r.left, r.right)}
+                  for r in day.itertuples()] for _, day in week.groupby("day")],
     }
     return {"version": version(game), **game}
 
 
-def export_check() -> tuple[dict, list[dict]]:
+def export_model(d: pd.DataFrame, seen: np.ndarray | None = None, **how) -> tuple[dict, ListingModel]:
+    """The model, trained on every listing, as plain numbers: small enough for a web page.
+
+    A node is [feature, threshold, left, right], a leaf is a single number. Go left when the value
+    is at or below the threshold. With photos, a missing value follows the fifth number: 1 is left.
+    """
+    m = ListingModel(**how).fit(features.build(d), d.AdoptionSpeed.to_numpy(int), data.split_groups(d, photos.twins(seen)), seen)
+
+    def flat(node: dict, out: list) -> int:
+        at = len(out)
+        if "leaf_value" in node:
+            out.append(round(node["leaf_value"], 6))
+            return at
+        if node["decision_type"] != "<=":
+            raise ValueError("only plain thresholds are written out")
+        out.append(None)
+        out[at] = [node["split_feature"], float(f"{node['threshold']:.6g}"), flat(node["left_child"], out), flat(node["right_child"], out)]
+        if seen is not None:
+            out[at].append(int(node["default_left"]))
+        return at
+
+    trees = []
+    for t in m.booster.dump_model()["tree_info"]:
+        trees.append([])
+        flat(t["tree_structure"], trees[-1])
+    out = {"listings": len(d), "features": m.booster.feature_name(), "cuts": m.cuts.round(6).tolist(), "slope": round(float(m.slope), 6), "trees": trees}
+    if seen is not None:
+        short = lambda v: [float(f"{n:.6g}") for n in v]
+        out["look"] = {"made_by": photos.NETWORK, "side": photos.SIDE, "middle": short(m.line.middle), "spread": short(m.line.spread), "weights": short(m.line.weights[:, 0]), "base": m.line.base, "strength": m.line.strength}
+    return out, m
+
+
+def model_examples(m: ListingModel) -> list[dict]:
+    """Worked examples on made-up listings, so that the browser version can be tested."""
+    made_up = synth.listings(80, seed=5)
+    made_up = made_up[(made_up[["Vaccinated", "Dewormed", "Sterilized"]] < 3).all(axis=1)]  # the form on the page has no "not sure"
+    x = features.build(made_up)
+    return [{"pet": typed(p), "features": f, "bands": b} for p, f, b in zip(made_up.itertuples(), x.to_dict("records"), m.bands(x).round(6).tolist())]
+
+
+def typed(p) -> dict:
+    """A listing as a shelter would type it into the page."""
+    return {
+        "species": SPECIES[p.Type], "age": p.Age, "photos": p.PhotoAmt, "video": p.VideoAmt > 0, "words": len(p.Description.split()), "fee": p.Fee,
+        "size": SIZE[p.MaturitySize].lower(), "hair": HAIR[p.FurLength], "colours": 1 + (p.Color2 > 0) + (p.Color3 > 0), "black": p.Color1 == 1 and p.Color2 == 0,
+        "female": p.Gender == 2, "mixed": p.Breed1 in (features.MIXED_BREED, *features.DOMESTIC_CAT) or p.Breed2 > 0,
+        "vaccinated": p.Vaccinated == 1, "dewormed": p.Dewormed == 1, "neutered": p.Sterilized == 1, "hurt": p.Health >= 2,
+    }
+
+
+def crop(source: Path, target: Path, across: float, down: float, keep: float) -> None:
+    """Cut a 4 by 5 portrait out of a photo, and save it small. Photos are never made larger."""
+    from PIL import Image
+
+    im = Image.open(source).convert("RGB")
+    w, h = im.size
+    tall = min(h, w * 5 / 4) * keep
+    wide = tall * 4 / 5
+    left, top = round((w - wide) * across / 100), round((h - tall) * down / 100)
+    im = im.crop((left, top, left + round(wide), top + round(tall)))
+    im.thumbnail((480, 600))
+    im.save(target, "WEBP", quality=80, method=6)
+
+
+def export_check(c: botcheck.BotCheck) -> tuple[dict, list[dict]]:
     """The bot check as plain numbers, plus worked examples so the browser version can be tested."""
-    c = botcheck.learn()
     r = np.random.default_rng(5)
     examples = []
     for kind, games in [(None, 1), (None, 7), ("instant", 1), ("steady", 3), ("knows the answers", 7), ("knows the answers", 14), ("guesses at random", 14)]:
@@ -166,16 +235,6 @@ def bot_rows(caught: list[dict]) -> str:
     return "\n".join(rows + [row("People held by mistake", [r["people_held"] for r in caught if r["bot"] == "instant"])])
 
 
-def credit_rows(raw: list[dict]) -> str:
-    rows = []
-    for p in raw:
-        f = {k: html.escape(v) for k, v in p["Photo"].items()}
-        title = f"“{f['title']}”" if "title" in f else "photo"
-        by = "photographer not named" if f["by"] == "unknown" else f"by {f['by']}"
-        rows.append(f'<li>{html.escape(p["Name"])}: <a href="{f["page"]}" rel="noopener">{title}</a> {by}, {f["where"]}, <a href="{f["licence_url"]}" rel="noopener">{f["licence"]}</a></li>')
-    return "\n".join(rows)
-
-
 def fill(page: str, part: str, rows: str) -> str:
     """Put rows between <!-- part --> and <!-- end part --> in a page."""
     new, n = re.subn(rf"(<!-- {part} -->\n).*?(<!-- end {part} -->)", lambda m: m[1] + rows + "\n" + m[2], page, flags=re.S)
@@ -186,32 +245,55 @@ def fill(page: str, part: str, rows: str) -> str:
 
 def main() -> None:
     a = argparse.ArgumentParser()
+    a.add_argument("--data", type=Path, help="train.csv from the contest, with the two label tables one folder up")
+    a.add_argument("--photo-numbers", type=Path, help="the file made by twotails.photos")
+    a.add_argument("--photos", type=Path, help="train_images from the contest, to cut the photos again")
     a.add_argument("--only", choices=["game", "check"])
-    a.add_argument("--find-draw", action="store_true")
     o = a.parse_args()
-    if o.find_draw:
-        print("best draw:", find_draw())
-        return
     web = ROOT / "web"
     write = lambda path, text: path.write_text(text, encoding="utf-8", newline="\n")
     save = lambda path, v: write(path, json.dumps(v, ensure_ascii=False, separators=(",", ":")) + "\n")
-    page = (web / "how.html").read_text(encoding="utf-8")
-    if o.only != "game":
-        check, examples = export_check()
-        save(web / "data" / "check.json", check)
-        save(ROOT / "tests" / "fixtures" / "check-examples.json", examples)
-        page = fill(page, "bots", bot_rows(check["caught"]))
     if o.only != "check":
-        game = build()
-        save(web / "data" / "game.json", game)
-        page = fill(page, "credits", credit_rows(scored()[1]))
-        for i, day in enumerate(game["days"], 1):
-            print(f"day {i}")
-            for r in day:
-                l, q = game["pets"][r["left"]], game["pets"][r["right"]]
-                first, model = (l if l["band"] < q["band"] else q), (l if r["p_left"] > .5 else q)
-                print(f"  {l['name']:<10} v {q['name']:<10} first: {first['name']:<10} model: {model['name']:<10} {max(r['p_left'], 1 - r['p_left']):.0%}  {r['tilt'][0]['fact']}")
-    write(web / "how.html", page)
+        if not o.data:
+            a.error("the pairs need --data, the listings from the contest")
+        export_pairs(o.data, o.photo_numbers, o.photos, web, save)
+    if o.only == "game":
+        return
+    c = botcheck.learn()
+    check, examples = export_check(c)
+    save(web / "data" / "check.json", check)
+    save(ROOT / "tests" / "fixtures" / "check-examples.json", examples)
+    game = json.loads((web / "data" / "game.json").read_text(encoding="utf-8"))
+    for name, parts in {"how.html": {"bots": bot_rows(check["caught"])}, **simulated.tables(c, game)}.items():
+        page = (web / name).read_text(encoding="utf-8")
+        for part, rows in parts.items():
+            page = fill(page, part, rows)
+        write(web / name, page)
+
+
+def export_pairs(path: Path, numbers: Path | None, folder: Path | None, web: Path, save) -> None:
+    d, picks = data.load(path), chosen()
+    seen = photos.load(numbers, d.PetID) if numbers else None
+    game = build(d, picks, *labels(path.parents[1]), seen)
+    save(web / "data" / "game.json", game)
+    small, m = export_model(d)
+    save(web / "data" / "model.json", small)
+    save(ROOT / "tests" / "fixtures" / "model-examples.json", model_examples(m))
+    if seen is not None:
+        save(ROOT / "models" / "with-photos.json", export_model(d, seen)[0])
+    if folder:
+        for c in picks:
+            if c["id"] in game["pets"]:
+                crop(folder / f"{c['id']}-1.jpg", web / "img" / f"{c['id']}.webp", *c["crop"])
+    right = said = 0
+    for i, day in enumerate(game["days"], 1):
+        print(f"day {i}")
+        for r in day:
+            l, q = game["pets"][r["left"]], game["pets"][r["right"]]
+            first, model, sure = (l if l["band"] < q["band"] else q), (l if r["p_left"] > .5 else q), max(r["p_left"], 1 - r["p_left"])
+            right, said = right + (first is model), said + sure
+            print(f"  {l['name']:<10} v {q['name']:<10} first: {first['name']:<10} model: {model['name']:<10} {sure:.0%}  {r['tilt'][0]['fact']}")
+    print(f"{len(game['pets'])} pets. The model is right on {right} of {sum(map(len, game['days']))} pairs, and its own chances add up to {said:.1f}")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from sklearn.model_selection import GroupKFold
 
-from twotails import data, features, synth
+from twotails import data, features, photos, synth
 
 
 def test_made_up_listings_have_the_contest_columns(d):
@@ -45,7 +45,7 @@ def test_copied_adverts_join_two_rescuers_even_through_a_third():
 
 @pytest.mark.parametrize("change", [
     {"Quantity": 3}, {"PhotoAmt": 0}, {"Name": None}, {"Name": "3 kittens"}, {"Health": 3},
-    {"Description": "Update: ADOPTED, thank you all"}, {"Description": "Found a new home last week"}, {"Name": "Oyen (reserved)"},
+    {"Description": "Update: ADOPTED, thank you all"}, {"Description": "Found a new home last week"}, {"Description": "Star found her loving new home"}, {"Name": "Oyen (reserved)"},
 ])
 def test_listings_that_cannot_be_shown(d, change):
     good = d.head(1).assign(Quantity=1, PhotoAmt=2, Name="Mochi", Health=1, Description="Looking for a home")
@@ -67,3 +67,17 @@ def test_every_feature_has_one_place_in_the_explanation():
 def test_band_shares_are_as_planned():
     share = np.bincount(synth.listings(4000, 1).AdoptionSpeed) / 4000
     assert np.allclose(share, synth.BAND_SHARE, atol=.01)
+
+
+def test_the_same_photo_joins_two_rescuers(d):
+    numbers = np.random.default_rng(0).normal(0, 1, (len(d), 30)).astype(np.float32)
+    numbers[7] = 0  # no photo
+    numbers[9] = 0
+    plain = data.split_groups(d)
+    i, j = 0, int(np.flatnonzero(plain != plain[0])[0])
+    numbers[j] = numbers[i] * 1.01
+    pairs = photos.twins(numbers)
+    assert (i, j) in pairs and not any({7, 9} & set(p) for p in pairs) and photos.twins(None) == []
+    joined = data.split_groups(d, [(i, j)])
+    assert joined[i] == joined[j] and joined.max() == plain.max() - 1
+    assert all(len(set(joined[plain == k])) == 1 for k in range(plain.max() + 1)), "a rescuer is never torn apart"

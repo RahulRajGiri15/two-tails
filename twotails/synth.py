@@ -1,7 +1,6 @@
 """Made-up listings in the contest's format.
 
-They exist so the code can be tested and the first version of the game can run without any
-contest data. The effect sizes below are my own guesses. A score on this data says the code
+They exist so the code can be tested, and tried by anyone, without the contest data. The effect sizes below are my own guesses. A score on this data says the code
 works. It says nothing about real pets.
 """
 from __future__ import annotations
@@ -80,12 +79,4 @@ def listings(n: int = 3000, seed: int = 0) -> pd.DataFrame:
     latent = push(d) + r.normal(0, RESCUER_SPREAD, n)[owner] + r.normal(0, NOISE, n)
     cuts = np.quantile(-latent, np.cumsum(BAND_SHARE)[:-1])
     d["AdoptionSpeed"] = _bands(latent, cuts)
-    d.attrs["cuts"] = tuple(cuts)
     return d
-
-
-def outcomes_for(facts: pd.DataFrame, cuts: tuple, seed: int) -> np.ndarray:
-    """Give hand-written listings an outcome from the same made-up world."""
-    r = np.random.default_rng(seed)
-    noise = np.hypot(RESCUER_SPREAD, NOISE)
-    return _bands(push(facts) + r.normal(0, noise, len(facts)), cuts)

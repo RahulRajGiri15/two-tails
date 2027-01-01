@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as g from '../web/js/game.js';
 import { pace, answers, gates, verdict } from '../web/js/check.js';
+import { chances, toFeatures } from '../web/js/model.js';
+import { cleanTrial } from '../web/js/ui.js';
 import { releaseId, stamped } from '../scripts/stamp.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
@@ -29,6 +31,15 @@ test('the answer and the model agree with the data', () => {
     assert.equal(r.sureOfTruth > 0.5, r.model === r.first);
     const lean = r.tilt.reduce((a, t) => a + t.lean, 0);
     assert.equal(lean > 0, r.model === 'left', 'the facts must add up to the side the model picked');
+  }
+});
+
+test('the fact the AI names has a bar on the side it picked', () => {
+  assert.deepEqual(g.rows([{ fact: 'look', lean: 1 }, { fact: 'photos', lean: -0.25 }, { fact: 'age', lean: 0.5 }]), { photos: 0.75, age: 0.5 });
+  for (const day of game.days) for (const pair of day) {
+    const p = g.readPair(pair, game.pets), named = g.strongest(p.tilt, p.model), lean = g.rows(p.tilt)[named === 'look' ? 'photos' : named];
+    assert.ok(p.model === 'left' ? lean > 0 : lean < 0, `${p.left.name} and ${p.right.name}: ${named} ${lean}`);
+    for (const side of ['left', 'right']) { const fact = g.strongest(p.tilt, side); assert.ok(fact === null || fact === 'look' || fact in p.left.facts, `no word for ${fact}`); }
   }
 });
 
@@ -131,6 +142,36 @@ test('verdicts', () => {
   assert.match(judge(knows.slice(-5), knows).next, /play on/);
   assert.match(judge(person, knows, { known: true }).next, /not seen before/, 'never promise that old pairs can help');
   assert.equal(judge(knows.slice(-5), []).counts, true, 'answers to pairs seen before prove nothing');
+});
+
+test('the model in the browser gives the same chances as Python', () => {
+  const model = read('../web/data/model.json'), cases = read('./fixtures/model-examples.json');
+  assert.ok(cases.length > 20);
+  for (const c of cases) {
+    const x = toFeatures(c.pet);
+    assert.deepEqual(x, Object.fromEntries(Object.keys(x).map((k) => [k, c.features[k]])), JSON.stringify(c.pet));
+    assert.deepEqual(Object.keys(x).sort(), [...model.features].sort());
+    chances(model, x).forEach((p, i) => assert.ok(Math.abs(p - c.bands[i]) < 2e-3, `${p} and ${c.bands[i]}`));
+  }
+});
+
+test('odd numbers in the shelter form do no harm', () => {
+  const model = read('../web/data/model.json'), pet = read('./fixtures/model-examples.json')[0].pet;
+  for (const odd of [{ age: NaN }, { age: -3 }, { photos: 9999 }, { fee: NaN }, { words: 1e9 }]) {
+    const c = chances(model, toFeatures({ ...pet, ...odd }));
+    assert.ok(Math.abs(c.reduce((a, b) => a + b, 0) - 1) < 1e-9 && c.every((p) => p >= 0), JSON.stringify(odd));
+  }
+});
+
+test('a typed-in sponsor is cleaned, and odd ones are ignored', () => {
+  assert.deepEqual(cleanTrial({ name: '  Kopi   Corner ', perGame: 0.25 }), { name: 'Kopi Corner', perGame: 0.25, trial: true });
+  assert.equal(cleanTrial({ name: 'x'.repeat(90), perGame: 0.1 }).name.length, 30);
+  for (const x of [null, {}, 'x', { name: '', perGame: 0.1 }, { name: ' ', perGame: 0.1 }, { name: 5, perGame: 0.1 }, { name: 'A', perGame: 0 }, { name: 'A', perGame: 2 }, { name: 'A', perGame: '0.1' }, { name: 'A' }]) assert.equal(cleanTrial(x), null);
+});
+
+test('the page says so when games are sent somewhere', () => {
+  const text = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.equal(text('../web/js/settings.js').includes("COUNTER = ''"), text('../web/how.html').includes('sent nowhere'));
 });
 
 test('the offline copy has a new name after every change', () => {

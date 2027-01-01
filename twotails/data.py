@@ -29,7 +29,7 @@ COLUMNS = [
 
 # Words that tell the player the answer, in English and Malay.
 GIVEAWAY = re.compile(
-    r"\b(?:adopted|reserved|found (?:a |its |his |her |their )?(?:new )?home|no longer available|"
+    r"\b(?:adopted|reserved|found (?:a |its |his |her |their )?(?:\w+ ){0,3}home|no longer available|"
     r"rehomed|taken|closed|sudah diambil|telah diambil)\b",
     re.IGNORECASE,
 )
@@ -60,11 +60,12 @@ def find_kaggle_csv(root: str | Path = "/kaggle/input") -> Path | None:
     return hits[0] if hits else None
 
 
-def split_groups(d: pd.DataFrame) -> np.ndarray:
+def split_groups(d: pd.DataFrame, same_photo=()) -> np.ndarray:
     """One label per listing so that related listings never end up on both sides of a split.
 
     Listings are related when they share a rescuer, or when two rescuers posted the same long
-    description word for word (one person with two accounts, or a copied advert).
+    description word for word (one person with two accounts, or a copied advert). same_photo adds
+    pairs of row numbers whose first photos are nearly the same, from photos.twins.
     """
     parent: dict = {}
 
@@ -80,6 +81,9 @@ def split_groups(d: pd.DataFrame) -> np.ndarray:
         root = find(("rescuer", rescuer))
         if len(words) >= 60:
             parent[find(("text", words))] = root
+    who = d.RescuerID.to_numpy()
+    for a, b in same_photo:
+        parent[find(("rescuer", who[a]))] = find(("rescuer", who[b]))
     roots = [find(("rescuer", r)) for r in d.RescuerID]
     return pd.factorize(pd.Series(roots))[0]
 
