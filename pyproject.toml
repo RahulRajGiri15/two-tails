@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["twotails"]
+
+[project]
+name = "twotails"
+version = "0.1.0"
+description = "Models behind Two Tails, a daily guessing game made to raise money for animal shelters"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["numpy>=2.0", "pandas>=2.2", "scikit-learn>=1.5", "scipy>=1.13", "lightgbm>=4.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

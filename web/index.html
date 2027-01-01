@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two Tails: which one found a home first?</title>
+<meta name="description" content="A test version of a free daily guessing game. Five pairs of rescue pets, one question: which one found a home first? Made to raise money for animal shelters.">
+<meta name="theme-color" content="#f5d31f">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/game.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div class="field">
+  <header class="bar container">
+    <a class="wordmark" href="./" aria-label="Two Tails, today’s game">Two Tails</a>
+    <nav class="bar__links" aria-label="Main">
+      <span class="bar__streak" id="streak" hidden></span>
+      <a href="how.html">How it works</a>
+    </nav>
+  </header>
+  <div class="head container" id="head">
+    <div class="head__words">
+      <h1 id="question" tabindex="-1">Which one found a home first?</h1>
+      <p class="head__sub" id="sub">Five pairs of rescue pets a day. The idea: you play for free, and a sponsor pays a shelter.</p>
+    </div>
+  </div>
+  <div class="tear" aria-hidden="true"></div>
+</div>
+<main class="container" id="stage">
+  <div class="pair is-loading" aria-hidden="true">
+    <div class="pet" data-side="left"><span class="pet__photo"></span><span class="pet__name"></span></div>
+    <div class="pet" data-side="right"><span class="pet__photo"></span><span class="pet__name"></span></div>
+  </div>
+  <noscript><style>.is-loading { display: none; }</style><p class="notice">The game needs JavaScript. <a href="how.html">How it works</a> can be read without it.</p></noscript>
+</main>
+<footer class="foot container" id="foot">
+  <p>Test version. The pets, the sponsor, the shelter and the money are made up.</p>
+  <p><a href="how.html#photos">Photo credits</a></p>
+</footer>
+<p class="visually-hidden" aria-live="polite" id="say"></p>
+</body>
+</html>

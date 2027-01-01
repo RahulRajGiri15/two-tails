@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How Two Tails works</title>
+<meta name="description" content="Who pays, how the pairs are picked, how the AI is explained, and how the game tells people from bots.">
+<meta name="theme-color" content="#f5d31f">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body class="page">
+<div class="field">
+  <header class="bar container">
+    <a class="wordmark" href="./" aria-label="Two Tails, today’s game">Two Tails</a>
+    <nav class="bar__links" aria-label="Main"><a href="./">Play today’s game</a></nav>
+  </header>
+  <div class="head container"><div class="head__words">
+    <h1>You play, and a sponsor pays the shelter.</h1>
+    <p class="head__sub">A test version. The pets, the sponsor, the shelter and the money are all made up.</p>
+  </div></div>
+  <div class="tear" aria-hidden="true"></div>
+</div>
+<main class="container read">
+  <section>
+    <h2>The game</h2>
+    <p>Every day there are five pairs of rescue pets, the same five for everybody. This sample has seven days, which repeat each week. You see a photo, a name and a few facts, as an adopter would. You say which one found a home first. Then you learn how long each one waited. Full vet care means vaccinated, dewormed and neutered.</p>
+    <p>An AI plays the same five pairs. It is a small model that learned from 4,000 made-up listings. You see its pick, how sure it was, and which fact pulled it most.</p>
+  </section>
+  <section>
+    <h2>Who pays</h2>
+    <p>The plan: one sponsor pays for the whole day, and its name is shown once, at the end. Each finished game sends a small fixed amount to one shelter. A right answer pays the same as a wrong one, so nobody gains by cheating.</p>
+    <p>Nobody has to pay, and nobody earns money or prizes. A gift at the end is a free choice. In this test version no money moves at all.</p>
+  </section>
+  <section>
+    <h2>How the pairs are picked</h2>
+    <p>Both animals are the same species and come from different rescuers. Their waits are far enough apart for a fair answer. The day starts with a pair the AI finds easy and ends with one it finds hard. We never look at whether the AI was right when we pick a pair.</p>
+  </section>
+  <section>
+    <h2>The blue bars</h2>
+    <p>After each answer, blue bars show how the AI weighed the facts. A longer bar pulled harder, towards the animal on its side. The bars explain the AI. They do not say why a real family chose an animal.</p>
+  </section>
+  <section>
+    <h2>People and bots</h2>
+    <p>A sponsor should only pay for people, so each finished game is checked. First it looks at today: too fast, too even, or every tap on the same spot. Then it looks at the last 14 games. We expect people to miss hard pairs more often than easy ones. A bot that knows the answers misses none. What is normal was learned from simulated people, never from bots.</p>
+    <table class="figures">
+        <caption>Share held back, by number of games played. All players here are simulated. The last three bots copy human timing.</caption>
+        <thead><tr><th scope="col">Kind of player</th><th scope="col">1</th><th scope="col">3</th><th scope="col">7</th><th scope="col">14</th></tr></thead>
+        <tbody>
+<!-- bots -->
+<tr><th scope="row">Answers at once</th><td>100%</td><td>100%</td><td>100%</td><td>100%</td></tr>
+<tr><th scope="row">Same pace every time</th><td>100%</td><td>100%</td><td>100%</td><td>100%</td></tr>
+<tr><th scope="row">Reads the answers from the page</th><td>0%</td><td>73%</td><td>100%</td><td>100%</td></tr>
+<tr><th scope="row">Guesses at random</th><td>6%</td><td>16%</td><td>30%</td><td>61%</td></tr>
+<tr><th scope="row">Copies a human score</th><td>2%</td><td>9%</td><td>22%</td><td>49%</td></tr>
+<tr><th scope="row">People held by mistake</th><td>1%</td><td>1%</td><td>2%</td><td>1%</td></tr>
+<!-- end bots -->
+</tbody>
+    </table>
+    <p>One game is not enough to catch a careful bot. Only the first time you meet a pair counts, because people remember answers. That is why a new player’s money should wait two weeks before it is paid out.</p>
+  </section>
+  <section>
+    <h2>What we do not claim</h2>
+    <p>“Still waiting” means no adoption was seen in the first 100 days. It does not mean the animal never found a home.</p>
+    <p>The sample data is made up, so nothing here says anything about real pets yet. Your games stay in this browser and are sent nowhere.</p>
+  </section>
+  <section id="photos">
+    <h2>Photo credits</h2>
+    <p>The photos show other animals, not the made-up pets named here. All were cropped and made smaller.</p>
+    <ul class="credits">
+<!-- credits -->
+<li>Oyen: <a href="https://www.rawpixel.com/image/6039578/photo-image-public-domain-cat-cute" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Kicap: <a href="https://www.rawpixel.com/image/6067693/free-public-domain-cc0-photo" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Tompok: <a href="https://www.flickr.com/photos/192751544@N07/51945096300" rel="noopener">“Calico cat against a black background.”</a> by Doing it for the Exposure, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Tok Wan: <a href="https://www.flickr.com/photos/26445715@N00/54524668301" rel="noopener">“Grumpy ginger cat”</a> by muffinn, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Kunyit: <a href="https://www.flickr.com/photos/200064604@N08/54799055502" rel="noopener">photo</a> by 0959kedi, Flickr, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Kotak: <a href="https://www.rawpixel.com/image/3370591/free-photo-image-cat-abandoned-animal" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Belang: <a href="https://www.flickr.com/photos/24350382@N07/51945062970" rel="noopener">“Tabby cat”</a> by Leimenide, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Laksa: <a href="https://wordpress.org/photos/photo/55761ff5e1/" rel="noopener">photo</a> by mdburnette, WordPress Photos, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Malam: <a href="https://www.rawpixel.com/image/5966969/animal-face-close" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Bubur: <a href="https://www.flickr.com/photos/15923063@N00/51366478604" rel="noopener">photo</a> by CarbonNYC [in SF!], Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Santan: <a href="https://www.flickr.com/photos/76345376@N00/294955320" rel="noopener">“A White Cat Crosses My Path Every Day, Too”</a> by aturkus, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Awan: <a href="https://www.flickr.com/photos/94846844@N04/39917243105" rel="noopener">“No One Like You”</a> by Lisa Zins, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Kuaci: <a href="https://www.flickr.com/photos/189561381@N07/51728583655" rel="noopener">“Tabby Cat #3”</a> by claralieu, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Cendol: <a href="https://www.flickr.com/photos/82054086@N05/52297566515" rel="noopener">“flickr-faith”</a> by Esscaa, Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Kopi: <a href="https://www.flickr.com/photos/137066529@N04/55575021503" rel="noopener">photo</a> by photobankmd, Flickr, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Roti: <a href="https://www.rawpixel.com/image/3288669/free-photo-image-dog-sit-adorable-animal" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Kelabu: <a href="https://www.rawpixel.com/image/3300804/free-photo-image-dog-animal-animals-images-pictures" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Madu: <a href="https://www.rawpixel.com/image/5905241/photo-image-public-domain-dog-red" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Pakcik: <a href="https://www.rawpixel.com/image/3283283/free-photo-image-dog-retriever-labrador-animal" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Tahu: <a href="https://www.flickr.com/photos/16176711@N02/51807352013" rel="noopener">“Susie”</a> by conall.., Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Berus: <a href="https://www.flickr.com/photos/16176711@N02/51977668916" rel="noopener">“Megan”</a> by conall.., Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Teh Tarik: <a href="https://www.flickr.com/photos/16176711@N02/53466505262" rel="noopener">“Murphy”</a> by conall.., Flickr, <a href="https://creativecommons.org/licenses/by/2.0/" rel="noopener">CC BY 2.0</a></li>
+<li>Hujan: <a href="https://www.rawpixel.com/image/6033126/photo-image-public-domain-black-dog" rel="noopener">photo</a> photographer not named, rawpixel, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Ubi: <a href="https://commons.wikimedia.org/wiki/File:Puppy_filtered.jpg" rel="noopener">photo</a> photographer not named, Wikimedia Commons, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Bulat: <a href="https://commons.wikimedia.org/wiki/File:Rottweiler_puppy_-21603071920.jpg" rel="noopener">photo</a> by Vlaaitje, Wikimedia Commons, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Kuih: <a href="https://commons.wikimedia.org/wiki/File:Staffordshire-bull-terrier-puppy-fawn-2166763.jpg" rel="noopener">photo</a> by Olga Fučíková, Wikimedia Commons, <a href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noopener">CC0</a></li>
+<li>Cincau: <a href="https://commons.wikimedia.org/wiki/File:DSC09611a_Search_and_Rescue_Dog,_Austrian_Red_Cross_Perchtoldsdorf,_2024-10.jpg" rel="noopener">“DSC09611a Search and Rescue Dog, Austrian Red Cross Perchtoldsdorf, 2024-10”</a> by Aciarium, Wikimedia Commons, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a></li>
+<li>Pisang: <a href="https://commons.wikimedia.org/wiki/File:Stray_dog_Frayser_Memphis_TN_2013-05-12_007.jpg" rel="noopener">“Stray dog Frayser Memphis TN 2013-05-12 007”</a> by Thomas R Machnitzki (thomasmachnitzki.com), Wikimedia Commons, <a href="https://creativecommons.org/licenses/by/3.0/" rel="noopener">CC BY 3.0</a></li>
+<!-- end credits -->
+</ul>
+  </section>
+</main>
+<footer class="foot container"><p>Two Tails, a test version.</p><p><a href="./">Play today’s game</a></p></footer>
+</body>
+</html>
