@@ -5,7 +5,8 @@ Rules:
 - the real outcomes are at least two time bands apart, so the answer is clear;
 - pairs are chosen by how sure the model is, never by whether it was right. Each animal is scored
   by a model that never saw its rescuer, so the model's score each day is an honest test;
-- a day starts easy and ends close to a coin flip.
+- a day starts easy and ends close to a coin flip;
+- no pair comes twice, and an animal can be kept away for some days after it was shown.
 """
 from __future__ import annotations
 
@@ -32,28 +33,32 @@ def candidates(band, species, owner, bands, limit: int = 200_000, seed: int = 0,
     return pd.DataFrame({"a": a, "b": b, "p_a": p, "sure": np.maximum(p, 1 - p), "species": species[a]})
 
 
-def pick_days(c: pd.DataFrame, days: int, seed: int = 0, ladder=LADDER) -> pd.DataFrame:
-    """Fill each day's ladder with the closest pair, spreading the animals out over the days."""
+def pick_days(c: pd.DataFrame, days: int, seed: int = 0, ladder=LADDER, rest: int = 0) -> pd.DataFrame:
+    """Fill each day's ladder with the closest pair, spreading the animals out over the days.
+
+    rest is the number of days an animal stays away after it was shown.
+    """
     if c.empty:
         raise ValueError("not enough listings: no pair is allowed")
     r = np.random.default_rng(seed)
     a, b, p_a, sure = (c[k].to_numpy() for k in ("a", "b", "p_a", "sure"))
     _, kind = np.unique(c.species.to_numpy(), return_inverse=True)
     used = np.zeros(max(a.max(), b.max()) + 1)
+    back = np.zeros(len(used))  # the first day on which an animal may be shown again
     taken = np.zeros(len(c), bool)
     rows = []
     for day in range(days):
-        today, kinds = np.zeros(len(used), bool), np.zeros(kind.max() + 1)
+        kinds = np.zeros(kind.max() + 1)
         for slot, target in enumerate(ladder):
             # Close to the wanted difficulty, with animals not shown much yet, and the rarer species today.
             cost = np.abs(sure - target) + 0.04 * (used[a] + used[b]) + 0.08 * kinds[kind]
-            blocked = today[a] | today[b] | taken
+            blocked = (back[a] > day) | (back[b] > day) | taken
             if blocked.all():
                 raise ValueError(f"not enough listings to fill day {day + 1}")
             k = int(np.argmin(np.where(blocked, np.inf, cost)))
             i, j, p = int(a[k]), int(b[k]), float(p_a[k])
             taken |= (np.minimum(a, b) == min(i, j)) & (np.maximum(a, b) == max(i, j))
-            today[[i, j]] = True
+            back[[i, j]] = day + rest + 1
             used[[i, j]] += 1
             kinds[kind[k]] += 1
             if r.random() < 0.5:

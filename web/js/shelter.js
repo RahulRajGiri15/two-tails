@@ -1,5 +1,4 @@
-import { guesses } from './counter.js';
-import { readPair } from './game.js';
+import { hardest } from './counter.js';
 import { chances, toFeatures } from './model.js';
 import { $, h, load, percent, photo, worker } from './ui.js';
 
@@ -31,19 +30,15 @@ function show() {
   $('answer').textContent = `${pet.name} has a ${percent(waits)} chance of still waiting after 100 days. That makes ${pet.female ? 'her' : 'him'} number ${at + 1} in line.`;
 }
 
-/** The pairs fewest people got, worst first. */
-function hardest(game, shares) {
-  return game.days.flatMap((day, d) => (shares[d] ? day.map((p, i) => ({ ...readPair(p, game.pets), share: shares[d][i] })) : [])).sort((a, b) => a.share - b.share).slice(0, 5);
-}
-
-load('data/model.json', 'data/game.json').then(async ([m, game]) => {
+// The pets of the practice games stand in the line, so it gives nothing away about the days to come.
+load('data/model.json', 'data/practice.json').then(async ([m, practice]) => {
   model = m;
-  waiting = Object.values(game.pets).filter((p) => p.band === 4);
+  waiting = Object.values(practice.pets).filter((p) => p.band === 4);
   form.addEventListener('input', show); form.addEventListener('submit', (e) => e.preventDefault());
   show();
-  const real = await guesses(game.version);
-  if (!real?.some(Boolean)) return;
+  const real = await hardest();
+  if (!real?.length) return;
   $('guess-note').textContent = 'The five hardest pairs so far, counted from real games.';
-  $('guesses').replaceChildren(...hardest(game, real).map((p) => h('tr', {}, h('th', { scope: 'row' }, `${p[p.first].name} before ${p[p.first === 'left' ? 'right' : 'left'].name}`), h('td', {}, percent(p.share)))));
+  $('guesses').replaceChildren(...real.map((p) => h('tr', {}, h('th', { scope: 'row' }, `${p.first} before ${p.second}`), h('td', {}, percent(p.share)))));
 }).catch((e) => { console.error(e); $('answer').textContent = 'The AI did not load. Check your connection, then open this page again.'; });
 worker();

@@ -2,7 +2,7 @@ import * as g from './game.js';
 import { verdict } from './check.js';
 import { send } from './counter.js';
 import { SHELTER } from './settings.js';
-import { $, h, keep, load, looks, photo, ringgit, sponsor, worker } from './ui.js';
+import { $, h, keep, keepOffline, load, looks, photo, ringgit, sponsor, worker } from './ui.js';
 
 const LABELS = { age: 'Age', photos: 'Photos', breed: 'Breed', coat: 'Coat', care: 'Care', gender: 'Sex', size: 'Size', story: 'Story', fee: 'Fee' };
 const SPOKEN = { age: 'age', breed: 'breed', coat: 'coat', gender: 'sex', size: 'size', care: 'care', photos: 'the number of photos', look: 'the first photo', story: 'the length of the story', fee: 'the fee' };
@@ -19,14 +19,13 @@ function mark(good) {
 const pip = (state) => h('span', { class: `pip${state ? ` pip--${state}` : ''}` }, state === 'right' || state === 'wrong' ? [mark(state === 'right'), h('span', { class: 'visually-hidden' }, state)] : null);
 
 const memory = {
-  read: () => g.cleanSave(keep.read(KEY), data),
+  read: () => g.cleanSave(keep.read(KEY)),
   write: (v) => keep.write(KEY, v),
 };
 
 const params = new URLSearchParams(location.search);
 const today = g.dateKey();
-let data, check, set, practice, pairs, play, drawnAt = 0, shownAt = 0;
-const pairIds = () => data.days[set].map(g.pairId);
+let data, check, set, practice, five, pairs, play, drawnAt = 0, shownAt = 0;
 
 const outcome = (band) => (band === 4 ? 'Still waiting after 100 days' : `Home ${data.bands[band]}`);
 const quote = (pet) => `“${pet.note}”`;
@@ -39,9 +38,9 @@ function scoreboard(asking = false) {
 
 function save() {
   const m = memory.read();
-  m.seen = [...new Set([...m.seen, ...pairIds()])];
+  m.seen = [...new Set([...m.seen, ...g.petsIn(five)])];
   if (!practice) m.games[today] = play;
-  for (const k of Object.keys(m.games).sort().slice(0, -60)) delete m.games[k];
+  for (const k of Object.keys(m.games).sort().slice(0, -g.DAYS)) delete m.games[k];
   memory.write(m);
 }
 
@@ -115,6 +114,7 @@ function go() {
   if (play.picks.length < g.ROUNDS) { save(); ask(); question.focus({ preventScroll: true }); scrollTo({ top: 0 }); return; }
   if (!play.done) {
     play.done = true;
+    play.fooled = g.fooledBy(play.picks, pairs);
     if (!practice) {
       const { games } = memory.read(), before = Object.keys(games).filter((k) => k < today && games[k].done).sort().map((k) => games[k]);
       Object.assign(play, verdict(check, play, g.firstTimes([...before, play])));
@@ -131,8 +131,7 @@ function finish() {
   if (!practice && g.dateKey() !== today) sub.append(h('a', { href: './' }, 'The next five pairs are ready.'));
   scoreboard();
   const look = g.secondLook(play.picks, pairs), she = look.pet.she;
-  const misses = Object.values(games).filter((x) => x.done && x.v === data.version).flatMap((x) => x.picks.map((pick, i) => ({ pick, pair: g.readPair(data.days[x.set][i], data.pets) }))).filter((x) => x.pick !== x.pair.first).map((x) => ({ tilt: x.pair.tilt, pick: x.pick }));
-  const spot = g.blindSpot(misses);
+  const spot = g.blindSpot(Object.values(games).flatMap((x) => x.fooled ?? []).filter((f) => f in SPOKEN));
 
   const payer = sponsor(), money = practice ? null : h('div', {},
     h('p', { class: 'money' }, play.counts ? `${payer.name} pays ${ringgit(payer.perGame)} to ${SHELTER} for your game.` : 'We could not count this game.'),
@@ -157,7 +156,7 @@ function finish() {
       h('button', { class: 'btn', type: 'button', onclick: () => { status.textContent = 'This is a test version. Nothing was paid.'; } }, `Give RM 5 for pets like ${she ? 'her' : 'him'}`), status,
       h('p', { class: 'small' }, `${look.pet.name} was listed some years ago. `, h('a', { href: 'https://www.petfinder.my/', rel: 'noopener' }, 'See who is waiting now'), '.')));
 
-  const others = h('section', { class: 'practice' }, h('h2', {}, 'Play a practice game'), h('div', { class: 'row' }, data.days.map((_, i) => h('a', { class: 'btn', href: `?practice=${i + 1}`, 'aria-label': `Practice game ${i + 1}`, 'aria-current': practice && i === set ? 'true' : null }, String(i + 1))), practice ? h('a', { class: 'btn', href: './' }, 'Today’s game') : null));
+  const others = h('section', { class: 'practice' }, h('h2', {}, 'Play a practice game'), h('div', { class: 'row' }, Array.from({ length: g.PRACTICE }, (_, i) => h('a', { class: 'btn', href: `?practice=${i + 1}`, 'aria-label': `Practice game ${i + 1}`, 'aria-current': practice && i === set ? 'true' : null }, String(i + 1))), practice ? h('a', { class: 'btn', href: './' }, 'Today’s game') : null));
   stage.replaceChildren(h('div', { class: 'end' }, h('div', { class: 'end__main' }, money, h('div', {}, h('div', { class: 'row' }, share), said), recap, spot ? h('p', { class: 'small' }, `What has fooled you most so far: ${SPOKEN[spot.fact]}, in ${spot.times} of ${spot.of} misses.`) : null), card, others));
   showStreak();
   if (!practice) send(play, today).then((others) => {
@@ -177,15 +176,17 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function start() {
-  [data, check] = await load('data/game.json', 'data/check.json');
-  const wanted = Number(params.get('practice'));
-  practice = Number.isInteger(wanted) && wanted >= 1 && wanted <= data.days.length;
-  const memo = memory.read(), last = memo.games[today], saved = practice || last?.v !== data.version ? null : last;
-  set = practice ? wanted - 1 : saved?.set ?? g.setFor(g.gameNumber(today), data.days.length);
-  pairs = data.days[set].map((p) => g.readPair(p, data.pets));
-  play = saved ?? { v: data.version, set, known: pairIds().some((x) => memo.seen.includes(x)), picks: [], rounds: [], done: false };
+  const wanted = Number(params.get('practice')), number = g.gameNumber(today);
+  practice = Number.isInteger(wanted) && wanted >= 1 && wanted <= g.PRACTICE;
+  set = practice ? wanted - 1 : g.setFor(number);
+  [data, check] = await load(practice ? 'data/practice.json' : g.dayFile(set), 'data/check.json');
+  five = practice ? data.days[set] : data.pairs;
+  pairs = five.map((p) => g.readPair(p, data.pets));
+  const memo = memory.read(), last = memo.games[today], saved = !practice && last?.v === data.version && last.set === set ? last : null;
+  play = saved ?? { v: data.version, set, known: g.petsIn(five).some((x) => memo.seen.includes(x)), picks: [], rounds: [], done: false };
   showStreak();
   if (play.done) finish(); else if (play.picks.length === g.ROUNDS) go(); else { closeRound(); ask(); }
+  keepOffline([0, 1, 2, 3].map((n) => g.dayFile(g.setFor(number + n))));
 }
 
 // A tab left open overnight moves on to the new day, but never in the middle of a game.

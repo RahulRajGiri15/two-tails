@@ -23,12 +23,11 @@ export async function send(play, day) {
   } catch { return null; }
 }
 
-/** Everybody's guesses so far on these very pairs, for the shelter page: one row per pair, or null. */
-export async function guesses(version) {
+/** The pairs fewest people got so far, for the shelter page: { first, second, share } each, or null. */
+export async function hardest() {
   if (!COUNTER) return null;
   try {
     const r = await fetch(`${COUNTER}/guesses`, { signal: AbortSignal.timeout(6000) });
-    const all = r.ok ? await r.json() : null;
-    return all?.version === version ? all.days : null;
+    return r.ok ? (await r.json()).hardest : null;
   } catch { return null; }
 }

@@ -2,6 +2,8 @@
 
 export const FIRST_DAY = '2027-01-01';
 export const ROUNDS = 5;
+// Days of pairs before they start again, and the practice games. Both as in twotails/export_game.py.
+export const DAYS = 120, PRACTICE = 7;
 
 /** Local calendar date as yyyy-mm-dd. A new day starts at the player's own midnight. */
 export function dateKey(d = new Date()) {
@@ -16,8 +18,11 @@ export function gameNumber(key) {
   return Math.max(1, dayCount(key) - dayCount(FIRST_DAY) + 1);
 }
 
-/** Which set of pairs a game number uses. The sample has a few sets and repeats them. */
-export const setFor = (number, sets) => (number - 1) % sets;
+/** Which day of pairs a game number uses. */
+export const setFor = (number) => (number - 1) % DAYS;
+
+/** Each day has a file of its own, so the page never holds the answers of another day. */
+export const dayFile = (set) => `data/days/${set + 1}.json`;
 
 /** Everything there is to say about one pair, with the real answer worked out. */
 export function readPair(pair, pets) {
@@ -58,13 +63,12 @@ export function streak(doneKeys, today) {
   return n;
 }
 
-/**
- * The fact that fooled this player most often: on each miss, the strongest fact on the side they
- * picked. Says nothing until there are enough misses for a pattern to mean something.
- */
-export function blindSpot(misses, atLeast = 4) {
+/** For each miss, the strongest fact on the side the player picked. */
+export const fooledBy = (picks, pairs) => pairs.flatMap((p, i) => (picks[i] === p.first ? [] : strongest(p.tilt, picks[i]) ?? []));
+
+/** The fact that fooled this player most often. Nothing until there are enough misses for a pattern to mean something. */
+export function blindSpot(facts, atLeast = 4) {
   const counts = {};
-  const facts = misses.map((m) => strongest(m.tilt, m.pick)).filter(Boolean);
   if (facts.length < atLeast) return null;
   for (const f of facts) counts[f] = (counts[f] ?? 0) + 1;
   const [fact, times] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
@@ -88,25 +92,25 @@ export function shareText({ number, picks, pairs, url }) {
 
 /**
  * What was saved, with anything damaged left out, so old data can never stop the game.
- * games: one per date. seen: the pairs this player has met.
+ * games: one per date. seen: the animals of every game this player has started.
  */
-export function cleanSave(raw, data) {
+export function cleanSave(raw) {
   const time = (v) => Number.isFinite(v) && v >= 0;
   const round = (r) => r && time(r.choiceMs) && time(r.readMs) && (r.aim === null || time(r.aim)) && typeof r.right === 'boolean' && r.sure > 0 && r.sure < 1;
-  const good = ([key, x]) => /^\d{4}-\d\d-\d\d$/.test(key) && x && typeof x.v === 'string' && Number.isInteger(x.set) && x.set >= 0 && (x.v !== data.version || x.set < data.days.length)
+  const good = ([key, x]) => /^\d{4}-\d\d-\d\d$/.test(key) && x && typeof x.v === 'string' && Number.isInteger(x.set) && x.set >= 0
     && Array.isArray(x.picks) && x.picks.length <= ROUNDS && x.picks.every((p) => p === 'left' || p === 'right')
     && Array.isArray(x.rounds) && x.rounds.length === x.picks.length && x.rounds.every(round)
-    && (!x.done || x.picks.length === ROUNDS);
+    && (!x.done || x.picks.length === ROUNDS) && (x.fooled === undefined || (Array.isArray(x.fooled) && x.fooled.every((f) => typeof f === 'string')));
   return {
     games: Object.fromEntries(Object.entries(raw?.games ?? {}).filter(good)),
     seen: Array.isArray(raw?.seen) ? raw.seen.filter((x) => typeof x === 'string').slice(-500) : [],
   };
 }
 
-/** A name for a pair, whichever side its animals are on and whatever else is known about them. */
-export const pairId = (p) => [p.left, p.right].sort().join('+');
+/** The animals of some pairs, as they are in the data. */
+export const petsIn = (pairs) => pairs.flatMap((p) => [p.left, p.right]);
 
-/** The rounds of the last 14 games in which the player met the pairs for the first time. */
+/** The rounds of the last 14 games in which every animal was new to the player. */
 export const firstTimes = (games) => games.filter((x) => !x.known).slice(-14).flatMap((x) => x.rounds);
 
 /** Time left until the next game, in words. */

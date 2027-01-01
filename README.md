@@ -8,11 +8,11 @@ A free daily guessing game, made to raise money for animal shelters. Everybody g
 
 Built for the [PetFinder.my AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) hackathon on Kaggle.
 
-> **This is a test version.** The pets are real: 30 old listings from [PetFinder.my](https://www.petfinder.my/), with their real waiting times, used within the rules of the contest. The sponsor, the shelter, the money and every player count are made up, and marked as simulated where they appear. The seven sample days repeat each week, and no money moves.
+> **This is a test version.** The pets are real: 232 old listings from [PetFinder.my](https://www.petfinder.my/), with their real waiting times, used within the rules of the contest. The sponsor, the shelter, the money and every player count are made up, and marked as simulated where they appear. There are new pairs for every day until 30 April 2027, and no money moves.
 
 ## Play it
 
-**[rahulrajgiri15.github.io/two-tails](https://rahulrajgiri15.github.io/two-tails/)**. It works on phones, and without internet after the first visit.
+**[rahulrajgiri15.github.io/two-tails](https://rahulrajgiri15.github.io/two-tails/)**. It works on phones. After a visit, that day and the next three also work without internet (only that day, if the browser saves data).
 
 Or run it on your own computer. There is nothing to build, and you need Python only to serve the files:
 
@@ -20,7 +20,7 @@ Or run it on your own computer. There is nothing to build, and you need Python o
 python -m http.server 8351 --directory web
 ```
 
-Then open http://localhost:8351. Arrow keys pick a side, Enter goes on. Add `?practice=3` to the address to play any of the seven sample days again.
+Then open http://localhost:8351. Arrow keys pick a side, Enter goes on. Add `?practice=3` to the address to play one of the seven practice games.
 
 Your games stay in your own browser. The page sends nothing anywhere.
 
@@ -32,15 +32,15 @@ There are two more screens:
 ## Why a guessing game
 
 - **Nobody has to pay.** Players play, sponsors pay. That works for people who cannot give. A gift at the end is a free choice.
-- **The guesses are useful.** When most people pick the wrong animal, that shows which animals people misjudge. The game tells each player what fools them most. A small server to count everybody's guesses is written and tested in [`server/`](server/README.md). It is switched off, because it needs an account.
-- **A wrong answer pays the same as a right one.** The answers sit in the page, so knowing them must be worth nothing.
+- **The guesses are useful.** When most people pick the wrong animal, that shows which animals people misjudge. The game tells each player what fools them most. A small server to count the first guesses of every player is written and tested in [`server/`](server/README.md). It is switched off, because it needs an account.
+- **A wrong answer pays the same as a right one.** The answers are in the files the page loads, so knowing them must be worth nothing.
 - **The animal that waited gets the last word.** Each game ends with a second look at the one you misjudged.
 
 ## One score, three jobs
 
 The model looks at the first photo and reads the facts on the card, such as the age and the number of photos. Of the story it knows only the length. It gives each listing a single score, and turns it into a chance for each of five waiting times: the same day, the first week, 8 to 30 days, 1 to 3 months, and still waiting after 100 days. From two listings it works out the chance that one went home before the other. That one chance does three jobs:
 
-1. **Picks fair pairs.** A day starts easy (about 85% sure) and ends close to a coin flip (about 55%). Pairs are chosen by how sure the model is, never by whether it was right. In the sample week the AI is right on 28 of the 35 pairs. Its own chances add up to 24.1, so it had a lucky week.
+1. **Picks fair pairs.** A day starts easy (about 85% sure) and ends close to a coin flip (about 55%). Pairs are chosen by how sure the model is, never by whether it was right. Until 30 April no pair comes twice, and no animal comes back within two weeks.
 2. **Plays against you.** You see its pick, how sure it was, and which facts pulled it. Because there is one score, the difference between two animals splits exactly into age, photo, care and so on, and the parts add up (tree SHAP values).
 3. **Helps to spot bots.** We expect people to miss hard pairs more often than easy ones. A bot with the answers misses none.
 
@@ -73,6 +73,8 @@ The model looks at the first photo and reads the facts on the card, such as the 
 
 Added up, the AI gets 3.7 of 5 right on an average day, so there is room to beat it. Each column is 500 pairs, so it can be off by 3 to 4 points.
 
+**On the pairs that are online:** 600 pairs for 120 days, from 1 January to 30 April 2027, with 202 animals. The AI is right on 427 of them, 71.2% (95% range 63.4 to 78.5%). Its own chances add up to 417. By pair of the day it is right on 90, 84, 72, 62 and 47%. The last one should be 55%, but one step can be off by up to 16 points. The ranges are wide because the same animals come back in new pairs, so we drew the animals again, not the pairs. The seven practice games have 30 other animals, and give nothing away about the days to come. There the AI had a lucky week: 28 of 35, where its own chances add up to 24.
+
 **Where it is weak:** young animals. When both pets are under four months old it is right 68.3% of the time, from four months to a year 69.3%, and over a year 77.1%. Photos helped the youngest most: without them it was 61.8%. It is also better with dogs (75.1%) than with cats (72.2%).
 
 **Bot check, on simulated players.** Share of players held back, by number of games played:
@@ -87,7 +89,7 @@ Added up, the AI gets 3.7 of 5 right on an average day, so there is room to beat
 
 The last three bots copy human timing and taps perfectly, so only their answers can give them away. There are two gates. The first is a plain rule on today's pace. The second compares a player's answers over two weeks with what we expect of people, and it never learns from bots. We also tried a learned model of human timing. It caught little extra and stopped people who are simply quick, so we took it out.
 
-One game is not enough to catch a careful bot, so a new player's money should wait two weeks before it is paid out. Only the first meeting with a pair counts, because people remember answers. The simulated people come from rules we wrote down in [`botcheck.py`](twotails/botcheck.py). Real players will replace them.
+One game is not enough to catch a careful bot, so a new player's money should wait two weeks before it is paid out. People also remember answers, so the second gate uses only games in which every animal is new to the player. No animal comes back within two weeks. So for somebody who plays every day these are the first 14 games, and somebody who skips days has fewer. The simulated people come from rules we wrote down in [`botcheck.py`](twotails/botcheck.py). Real players will replace them.
 
 Without the server the check runs in the browser, where a determined cheat could change it. The server runs the same file, works out the score itself, and never trusts what the page says about right answers.
 
@@ -102,7 +104,7 @@ python -m venv .venv
 .venv/Scripts/python -m twotails.report                        # a trial run on made-up listings, about half a minute
 .venv/Scripts/python -m twotails.export_game --only check      # simulated players: the bot check and the sample tables
 node scripts/stamp.mjs                                         # after any change in web/, so saved copies update
-node --test tests/game.test.mjs tests/counter.test.mjs         # tests of the game and the counter
+node --test tests/*.test.mjs                                   # tests of the game, the counter and the offline copy
 ```
 
 The numbers above came from the exact library versions in [`requirements-lock.txt`](requirements-lock.txt).
@@ -130,11 +132,12 @@ The trial run uses a made-up world where the facts add up in a straight line. Th
 | `twotails/data.py`, `features.py` | Load and check listings, group rescuers, turn listings into numbers |
 | `twotails/photos.py` | Turns a first photo into one number |
 | `twotails/model.py`, `explain.py` | The score, the chances and the reasons |
-| `twotails/pairs.py` | Picks five fair pairs a day |
+| `twotails/pairs.py` | Picks five fair pairs a day, and keeps animals away after they were shown |
 | `twotails/botcheck.py` | Simulated players and bots, and the check |
 | `twotails/evaluate.py`, `report.py` | Simple rules to compare with, and the tables above |
 | `twotails/synth.py`, `simulated.py` | Made-up listings for the tests, and made-up players for the sample tables |
 | `twotails/export_game.py` | Writes the files the page loads |
+| `web/data/days/` | One small file a day: five pairs, ten cards, and nothing about other days |
 | `demo/listings.json` | The few listings that may be shown, and how they were chosen |
 | `scripts/stamp.mjs` | Gives the offline copy of the game a new name after a change |
 | `tests/` | Tests, including that the browser and Python give the same numbers |
@@ -142,7 +145,8 @@ The trial run uses a made-up world where the facts add up in a straight line. Th
 ## What we do not claim
 
 - "Still waiting after 100 days" means no adoption was seen in that time. It does not mean the animal never found a home.
-- The pets in the game were chosen by hand for a clear photo and a kind line of text, before looking at their waiting times or at what the model says. They are not a fair sample of all listings.
+- The pets in the game were chosen by hand for a clear photo and a kind line of text, before looking at their waiting times or at what the model says. They are 1.5% of the listings, and not a fair sample of them.
+- Animals come back after two weeks or more, next to another one. A player who remembers them has an edge over the AI, which remembers nothing.
 - The data shows how a listing looked when it was collected. Photos or text may have been added after the first day, and we cannot see that.
 - The blue bars explain the AI. They do not say why a real family chose an animal.
 - RM 0.10 a game is a stand-in, not a researched price.

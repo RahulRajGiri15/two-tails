@@ -11,7 +11,7 @@ Two gates:
 2. Answers, over the last 14 games. The listing model knows how hard each pair is, and we expect
    people to miss hard pairs more often than easy ones. A bot that guesses at random misses both
    the same, and a bot that knows the answers misses none. A few games cannot show this. Two weeks
-   can. Only the first time a player meets a pair counts, because people remember answers.
+   can. Only games with animals that are new to the player count, because people remember answers.
 """
 from __future__ import annotations
 

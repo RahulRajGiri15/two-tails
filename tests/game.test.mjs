@@ -8,36 +8,37 @@ import { cleanTrial } from '../web/js/ui.js';
 import { releaseId, stamped } from '../scripts/stamp.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
-const game = read('../web/data/game.json'), check = read('../web/data/check.json'), examples = read('./fixtures/check-examples.json');
-const pairs = game.days[0].map((p) => g.readPair(p, game.pets));
+const practice = read('../web/data/practice.json'), check = read('../web/data/check.json'), examples = read('./fixtures/check-examples.json');
+const daily = Array.from({ length: g.DAYS }, (_, set) => read(`../web/${g.dayFile(set)}`));
+const every = [...daily, ...practice.days.map((pairs) => ({ pairs, pets: practice.pets }))].map((day) => day.pairs.map((p) => g.readPair(p, day.pets)));
+const pairs = every[0];
 
 test('a new game starts at local midnight', () => {
   assert.equal(g.dateKey(new Date(2027, 0, 1, 23, 59)), '2027-01-01');
   assert.equal(g.dateKey(new Date(2027, 0, 2, 0, 0)), '2027-01-02');
 });
 
-test('game numbers run on, and the sets repeat', () => {
+test('game numbers run on, and the days start again after April', () => {
   assert.equal(g.gameNumber('2027-01-01'), 1);
   assert.equal(g.gameNumber('2027-03-01'), 60);
   assert.equal(g.gameNumber('2020-05-05'), 1);
-  assert.deepEqual([1, 7, 8].map((n) => g.setFor(n, 7)), [0, 6, 0]);
+  assert.deepEqual(['2027-01-01', '2027-04-30', '2027-05-01'].map((day) => g.setFor(g.gameNumber(day))), [0, 119, 0]);
 });
 
 test('the answer and the model agree with the data', () => {
-  for (const day of game.days) for (const p of day) {
-    const r = g.readPair(p, game.pets);
+  for (const r of every.flat()) {
     assert.ok(r[r.first].band < r[r.first === 'left' ? 'right' : 'left'].band);
     assert.ok(r.sure >= 0.5 && r.sure <= 1);
     assert.equal(r.sureOfTruth > 0.5, r.model === r.first);
     const lean = r.tilt.reduce((a, t) => a + t.lean, 0);
-    assert.equal(lean > 0, r.model === 'left', 'the facts must add up to the side the model picked');
+    assert.equal(lean > 0, r.model === 'left', `${r.left.name} and ${r.right.name}: the facts must add up to the side the model picked`);
   }
 });
 
 test('the fact the AI names has a bar on the side it picked', () => {
   assert.deepEqual(g.rows([{ fact: 'look', lean: 1 }, { fact: 'photos', lean: -0.25 }, { fact: 'age', lean: 0.5 }]), { photos: 0.75, age: 0.5 });
-  for (const day of game.days) for (const pair of day) {
-    const p = g.readPair(pair, game.pets), named = g.strongest(p.tilt, p.model), lean = g.rows(p.tilt)[named === 'look' ? 'photos' : named];
+  for (const p of every.flat()) {
+    const named = g.strongest(p.tilt, p.model), lean = g.rows(p.tilt)[named === 'look' ? 'photos' : named];
     assert.ok(p.model === 'left' ? lean > 0 : lean < 0, `${p.left.name} and ${p.right.name}: ${named} ${lean}`);
     for (const side of ['left', 'right']) { const fact = g.strongest(p.tilt, side); assert.ok(fact === null || fact === 'look' || fact in p.left.facts, `no word for ${fact}`); }
   }
@@ -46,8 +47,7 @@ test('the fact the AI names has a bar on the side it picked', () => {
 test('scores', () => {
   assert.equal(g.score(pairs.map((p) => p.first), pairs), 5);
   assert.equal(g.score(pairs.map((p) => (p.first === 'left' ? 'right' : 'left')), pairs), 0);
-  for (const day of game.days) {
-    const all = day.map((p) => g.readPair(p, game.pets));
+  for (const all of every) {
     assert.equal(g.modelScore(all), all.filter((p) => p.sureOfTruth > 0.5).length);
   }
 });
@@ -61,9 +61,11 @@ test('streaks forgive today until it is over', () => {
 });
 
 test('a blind spot needs enough misses', () => {
-  const miss = (lean, pick) => ({ tilt: [{ fact: 'photos', lean }, { fact: 'age', lean: lean / 2 }], pick });
-  assert.equal(g.blindSpot([miss(1, 'left')]), null);
-  assert.deepEqual(g.blindSpot([miss(1, 'left'), miss(-1, 'right'), miss(1, 'left'), miss(1, 'left')]), { fact: 'photos', times: 4, of: 4 });
+  const pair = (lean) => ({ first: lean > 0 ? 'right' : 'left', tilt: [{ fact: 'photos', lean }, { fact: 'age', lean: lean / 2 }] });
+  assert.deepEqual(g.fooledBy(['left', 'right', 'right', 'left'], [pair(1), pair(-1), pair(1), pair(1)]), ['photos', 'photos', 'photos']);
+  assert.deepEqual(g.fooledBy(['left'], [{ first: 'right', tilt: [{ fact: 'photos', lean: -1 }] }]), [], 'no fact spoke for the side they picked');
+  assert.equal(g.blindSpot(['photos']), null);
+  assert.deepEqual(g.blindSpot(['photos', 'age', 'photos', 'photos']), { fact: 'photos', times: 3, of: 4 });
 });
 
 test('the second look goes to the animal this player misjudged', () => {
@@ -90,24 +92,32 @@ test('time until tomorrow', () => {
 });
 
 const round = { choiceMs: 3000, readMs: 2000, aim: null, right: true, sure: 0.7 };
-const saved = (n, more = {}) => ({ v: game.version, set: 0, known: false, picks: Array(n).fill('left'), rounds: Array(n).fill(round), done: n === 5, ...more });
+const saved = (n, more = {}) => ({ v: 'now', set: 0, known: false, picks: Array(n).fill('left'), rounds: Array(n).fill(round), done: n === 5, ...more });
 
 test('damaged saves are left out', () => {
-  const fine = { '2027-01-01': saved(5), '2027-01-02': saved(2), '2027-01-03': saved(0), '2026-12-01': saved(5, { v: 'older', set: 40 }) };
-  assert.deepEqual(g.cleanSave({ games: fine, seen: ['a:1'] }, game), { games: fine, seen: ['a:1'] });
-  const bad = [saved(5, { set: 9 }), saved(5, { v: undefined }), saved(2, { done: true }), saved(2, { picks: ['left', 'up'] }), saved(2, { rounds: [round] }),
+  const fine = { '2027-01-01': saved(5), '2027-01-02': saved(2), '2027-01-03': saved(0), '2026-12-01': saved(5, { v: 'older', fooled: ['age'] }) };
+  assert.deepEqual(g.cleanSave({ games: fine, seen: ['a1'] }), { games: fine, seen: ['a1'] });
+  const bad = [saved(5, { set: -1 }), saved(5, { fooled: 'age' }), saved(5, { fooled: [1] }), saved(5, { v: undefined }), saved(2, { done: true }), saved(2, { picks: ['left', 'up'] }), saved(2, { rounds: [round] }),
     saved(1, { rounds: [{ ...round, sure: 1 }] }), saved(1, { rounds: [{ ...round, choiceMs: null }] }), {}, null, 'x'];
-  for (const x of bad) assert.deepEqual(g.cleanSave({ games: { '2027-01-01': x } }, game).games, {});
-  for (const raw of [null, undefined, [], 'x', { games: null, seen: 'x' }, { games: { today: saved(5) }, seen: [1, null] }]) assert.deepEqual(g.cleanSave(raw, game), { games: {}, seen: [] });
+  for (const x of bad) assert.deepEqual(g.cleanSave({ games: { '2027-01-01': x } }).games, {});
+  for (const raw of [null, undefined, [], 'x', { games: null, seen: 'x' }, { games: { today: saved(5) }, seen: [1, null] }]) assert.deepEqual(g.cleanSave(raw), { games: {}, seen: [] });
 });
 
-test('a pair keeps its name on either side, and no pair comes twice', () => {
-  const all = game.days.flat();
-  for (const p of all) assert.equal(g.pairId(p), g.pairId({ left: p.right, right: p.left }));
-  assert.equal(new Set(all.map(g.pairId)).size, all.length);
+test('no pair comes twice, and no animal comes back within two weeks', () => {
+  const all = daily.flatMap((day) => day.pairs.map((p) => g.petsIn([p]).sort().join('+')));
+  assert.equal(new Set(all).size, 5 * g.DAYS);
+  for (let day = 0; day + 14 <= g.DAYS; day++) assert.equal(new Set(daily.slice(day, day + 14).flatMap((x) => g.petsIn(x.pairs))).size, 140, `from day ${day + 1}`);
 });
 
-test('only the first meeting with a pair says anything about a player', () => {
+test('a day says nothing about other days, and practice games nothing about any day', () => {
+  for (const day of daily) assert.deepEqual(Object.keys(day.pets).sort(), g.petsIn(day.pairs).sort());
+  assert.equal(new Set(daily.map((day) => day.version)).size, 1);
+  assert.equal(practice.days.length, g.PRACTICE);
+  const inPractice = new Set(Object.keys(practice.pets));
+  for (const day of daily) assert.ok(g.petsIn(day.pairs).every((k) => !inPractice.has(k)));
+});
+
+test('only games with new animals say anything about a player', () => {
   const rounds = (n) => Array(5).fill({ ...round, choiceMs: n });
   const games = Array.from({ length: 20 }, (_, i) => saved(5, { known: i % 2 === 1, rounds: rounds(i) }));
   assert.deepEqual([...new Set(g.firstTimes(games).map((r) => r.choiceMs))], [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
@@ -140,8 +150,8 @@ test('verdicts', () => {
   const knows = example('knows the answers', 14);
   assert.match(judge(knows.slice(-5), knows).why, /right and wrong/);
   assert.match(judge(knows.slice(-5), knows).next, /play on/);
-  assert.match(judge(person, knows, { known: true }).next, /not seen before/, 'never promise that old pairs can help');
-  assert.equal(judge(knows.slice(-5), []).counts, true, 'answers to pairs seen before prove nothing');
+  assert.match(judge(person, knows, { known: true }).next, /all new to you/, 'never promise that other games can help');
+  assert.equal(judge(knows.slice(-5), []).counts, true, 'answers about animals met before prove nothing');
 });
 
 test('the model in the browser gives the same chances as Python', () => {

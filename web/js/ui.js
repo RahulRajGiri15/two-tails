@@ -42,6 +42,14 @@ export const sponsor = () => cleanTrial(keep.read(TRIAL)) ?? SPONSOR;
 export const trySponsor = (x) => keep.write(TRIAL, x);
 export const stopTrial = () => keep.drop(TRIAL);
 
+/** Asks the offline copy to save these days and their photos, and asks again when a newer copy takes over. With data saver on, only today. */
+export function keepOffline(days) {
+  const copy = navigator.serviceWorker, wanted = navigator.connection?.saveData ? days.slice(0, 1) : days;
+  if (!copy) return;
+  const ask = () => copy.controller?.postMessage({ days: wanted });
+  ask(); copy.addEventListener('controllerchange', ask);
+}
+
 export function worker() {
   const local = /^(localhost|127\.)/.test(location.hostname);
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('offline'))) navigator.serviceWorker.register('sw.js');

@@ -42,13 +42,13 @@ export function gates(check, today, firstTimes) {
 
 /**
  * Does today's game count? play: today's game. firstTimes: the rounds of up to 14 games in which
- * the player had not seen the pairs before, because people remember answers.
+ * every animal was new to the player, because people remember answers.
  */
 export function verdict(check, play, firstTimes) {
   const fresh = 'If you are one, tomorrow starts fresh.';
   if (play.scripted) return { counts: false, why: 'The choices came from a script, not from a person.', next: fresh };
   const [badToday, oddAnswers] = gates(check, play.rounds, firstTimes);
   if (badToday) return { counts: false, why: 'The choices came faster, or more evenly, than people manage.', next: fresh };
-  if (oddAnswers) return { counts: false, why: 'The right and wrong answers so far do not look like a person guessing.', next: play.known ? 'Only pairs you have not seen before can change this result.' : 'If you are one, play on: luck evens out over more new pairs.' };
+  if (oddAnswers) return { counts: false, why: 'The right and wrong answers so far do not look like a person guessing.', next: play.known ? 'Only games with pets that are all new to you can change this result, and this test version has few of those after two weeks.' : 'If you are one, play on: luck evens out over more games with new pets.' };
   return { counts: true, why: '', next: '' };
 }

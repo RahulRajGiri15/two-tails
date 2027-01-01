@@ -108,6 +108,16 @@ def test_every_day_is_fair(d, ready, days):
         assert len(d.Type.iloc[day.left].unique()) == 2, "every day has cats and dogs"
 
 
+def test_an_animal_can_be_kept_away_after_it_was_shown(d, ready, oof):
+    c = pairs.candidates(ready[1], d.Type, ready[2], oof[1])
+    t = pairs.pick_days(c, 12, seed=1, rest=6)
+    for first in range(12 - 6):
+        week = t[t.day.between(first, first + 6)]
+        assert pd.concat([week.left, week.right]).is_unique
+    with pytest.raises(ValueError, match="to fill day"):
+        pairs.pick_days(c[(c.a < 60) & (c.b < 60)], 9, rest=99)
+
+
 def test_days_get_harder_and_the_model_is_not_picked_to_look_good(ready, days):
     band = ready[1]
     sure = np.maximum(days.p_left, 1 - days.p_left)

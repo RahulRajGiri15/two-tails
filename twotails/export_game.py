@@ -4,12 +4,13 @@
     ... --photos path/to/train_images    also cut the photos again
     python -m twotails.export_game --only check      just the bot check and the simulated players, needs no data
 
-The daily game does no machine learning in the browser. It gets five pairs a day, how sure the
-model was, and how each fact tipped the pair. Every animal is scored by a model that never saw its
-rescuer. Without --photo-numbers the model goes by the facts alone. The shelter page gets a small
-model of its own that knows only the facts, because nobody uploads a photo there. The bot table is written straight into
-how.html, and the simulated numbers into the sponsor and shelter pages, so they can be read without
-JavaScript.
+The daily game does no machine learning in the browser. It gets one small file a day, with five
+pairs, how sure the model was, and how each fact tipped the pair. The practice games have a file and
+animals of their own, so they give nothing away about the days to come. Every animal is scored by a
+model that never saw its rescuer. Without --photo-numbers the model goes by the facts alone. The
+shelter page gets a small model of its own that knows only the facts, because nobody uploads a photo
+there. The bot table is written straight into how.html, and the simulated numbers into the sponsor
+and shelter pages, so they can be read without JavaScript.
 """
 from __future__ import annotations
 
@@ -30,14 +31,18 @@ ROOT = Path(__file__).resolve().parents[1]
 SIZE = {1: "Small", 2: "Medium", 3: "Large", 4: "Very large"}
 HAIR = {1: "short", 2: "medium", 3: "long"}
 SPECIES = {1: "dog", 2: "cat"}
-DAYS = 7
+# The practice games, and the daily ones: from 1 January to 30 April 2027.
+PRACTICE, DAYS = 7, 120
+# An animal shown today stays away for 13 days. So any two weeks hold 140 different animals, and the
+# bot check has up to 14 games in which nobody can know an answer from an earlier game.
+REST = 13
 # Words in a listing that could lead to a person. A quote with any of these is refused.
 PRIVATE = re.compile(r"\d{4}|@|http|www|\.com|call|contact|whats|sms|e-?mail|facebook|instagram|\b(?:mr|mrs|ms|dr|jalan|taman|road|street)\b", re.I)
 
 
-def chosen() -> list[dict]:
-    """The few listings the game shows: an id, a name, a line of their own text, and where to crop."""
-    return json.loads((ROOT / "demo" / "listings.json").read_text(encoding="utf-8"))["listings"]
+def chosen(part: str) -> list[dict]:
+    """The listings for "practice" or "daily": an id, a name, a line of their own text, and where to crop."""
+    return json.loads((ROOT / "demo" / "listings.json").read_text(encoding="utf-8"))[part]
 
 
 def labels(folder: Path) -> tuple[dict, dict]:
@@ -123,27 +128,68 @@ def version(game: dict) -> str:
     return hashlib.sha256(json.dumps([game["pets"], game["days"]], sort_keys=True).encode()).hexdigest()[:10]
 
 
-def build(d: pd.DataFrame, picks: list[dict], breeds: dict, colours: dict, seen: np.ndarray | None = None, days: int = DAYS, **how) -> dict:
-    """The week of pairs. All listings train the models, and only the chosen ones are shown."""
+def judge(d: pd.DataFrame, seen: np.ndarray | None = None, **how) -> dict:
+    """What the models say about every listing. Each one is judged by a copy that never saw its rescuer."""
     band, groups = d.AdoptionSpeed.to_numpy(int), data.split_groups(d, photos.twins(seen))
     x = features.build(d)
     _, bands, parts = out_of_fold(x, band, groups, **how)
     waits = bands[:, -1]
     if seen is not None:
         _, bands, parts = out_of_fold(x, band, groups, seen, **how)
-    rows = pick_chosen(d, picks)
-    week = pairs.pick_days(pairs.candidates(band[rows], d.Type.to_numpy()[rows], groups[rows], bands[rows]), days)
-    week["left"], week["right"] = rows[week.left], rows[week.right]
-    shown, notes = sorted(set(week.left) | set(week.right)), {r: c["note"] for r, c in zip(rows, picks)}
+    return {"groups": groups, "bands": bands, "parts": parts, "waits": waits}
+
+
+def build(d: pd.DataFrame, said: dict, picks: list[dict], breeds: dict, colours: dict, days: int, rest: int = 0) -> dict:
+    """Days of pairs out of the chosen listings. said comes from judge()."""
+    rows, groups, bands = pick_chosen(d, picks), said["groups"], said["bands"]
+    plan = pairs.pick_days(pairs.candidates(d.AdoptionSpeed.to_numpy(int)[rows], d.Type.to_numpy()[rows], groups[rows], bands[rows]), days, rest=rest)
+    plan["left"], plan["right"] = rows[plan.left], rows[plan.right]
+    shown, notes = sorted(set(plan.left) | set(plan.right)), {r: c["note"] for r, c in zip(rows, picks)}
     ids = d.PetID.to_numpy()
     game = {
         "source": "PetFinder.my",
         "bands": data.BANDS,
-        "pets": {ids[r]: card(p, notes[r], waits[r], breeds, colours) for r, p in zip(shown, d.iloc[shown].itertuples(index=False))},
-        "days": [[{"left": ids[r.left], "right": ids[r.right], "p_left": round(r.p_left, 3), "tilt": tilt(parts, r.left, r.right)}
-                  for r in day.itertuples()] for _, day in week.groupby("day")],
+        "pets": {ids[r]: card(p, notes[r], said["waits"][r], breeds, colours) for r, p in zip(shown, d.iloc[shown].itertuples(index=False))},
+        "days": [[{"left": ids[r.left], "right": ids[r.right], "p_left": round(r.p_left, 3), "tilt": tilt(said["parts"], r.left, r.right)}
+                  for r in day.itertuples()] for _, day in plan.groupby("day")],
     }
     return {"version": version(game), **game}
+
+
+def one_day(game: dict, day: int) -> dict:
+    """Everything the page needs for one day, and nothing about any other day."""
+    five = game["days"][day]
+    return {"version": game["version"], "bands": game["bands"], "pets": {r[side]: game["pets"][r[side]] for r in five for side in ("left", "right")}, "pairs": five}
+
+
+def answers(game: dict) -> dict:
+    """What the guess counter needs: the pairs and the real answers, without the cards."""
+    return {"version": game["version"], "pets": {k: {"name": p["name"], "band": p["band"]} for k, p in game["pets"].items()},
+            "days": [[{k: r[k] for k in ("left", "right", "p_left")} for r in day] for day in game["days"]]}
+
+
+def summary(game: dict, draws: int = 10_000, seed: int = 0) -> dict:
+    """How the model does on the pairs of a game, in all and for each step of the day.
+
+    The same animals come back in many pairs, so the range draws the animals again, not the pairs.
+    """
+    rows = [(r["left"], r["right"], r["p_left"], game["pets"][r["left"]]["band"] < game["pets"][r["right"]]["band"]) for day in game["days"] for r in day]
+    at = {k: i for i, k in enumerate(game["pets"])}
+    a, b = (np.array([at[r[i]] for r in rows]) for i in (0, 1))
+    p, left = np.array([r[2] for r in rows]), np.array([r[3] for r in rows])
+    right, sure, r = (p >= .5) == left, np.maximum(p, 1 - p), np.random.default_rng(seed)
+    times = np.array([np.bincount(r.integers(0, len(at), len(at)), minlength=len(at)) for _ in range(draws)])
+    weight = times[:, a] * times[:, b]
+    steps = len(game["days"][0])
+
+    def spread(part: slice) -> list[float]:
+        w = weight[:, part]
+        w = w[w.any(1)]
+        return np.quantile((w * right[part]).sum(1) / w.sum(1), (.025, .975)).tolist()
+
+    return {"pets": len(at), "days": len(game["days"]), "pairs": len(rows), "right": int(right.sum()), "said": float(sure.sum()), "share": float(right.mean()),
+            "range": spread(slice(None)),
+            "steps": [{"sure": float(sure[i::steps].mean()), "was": float(right[i::steps].mean()), "range": spread(slice(i, None, steps))} for i in range(steps)]}
 
 
 def export_model(d: pd.DataFrame, seen: np.ndarray | None = None, **how) -> tuple[dict, ListingModel]:
@@ -263,8 +309,8 @@ def main() -> None:
     check, examples = export_check(c)
     save(web / "data" / "check.json", check)
     save(ROOT / "tests" / "fixtures" / "check-examples.json", examples)
-    game = json.loads((web / "data" / "game.json").read_text(encoding="utf-8"))
-    for name, parts in {"how.html": {"bots": bot_rows(check["caught"])}, **simulated.tables(c, game)}.items():
+    practice = json.loads((web / "data" / "practice.json").read_text(encoding="utf-8"))
+    for name, parts in {"how.html": {"bots": bot_rows(check["caught"])}, **simulated.tables(c, practice)}.items():
         page = (web / name).read_text(encoding="utf-8")
         for part, rows in parts.items():
             page = fill(page, part, rows)
@@ -272,28 +318,30 @@ def main() -> None:
 
 
 def export_pairs(path: Path, numbers: Path | None, folder: Path | None, web: Path, save) -> None:
-    d, picks = data.load(path), chosen()
+    d = data.load(path)
     seen = photos.load(numbers, d.PetID) if numbers else None
-    game = build(d, picks, *labels(path.parents[1]), seen)
-    save(web / "data" / "game.json", game)
+    said, words = judge(d, seen), labels(path.parents[1])
+    practice = build(d, said, chosen("practice"), *words, PRACTICE)
+    daily = build(d, said, chosen("daily"), *words, DAYS, REST)
+    save(web / "data" / "practice.json", practice)
+    (web / "data" / "days").mkdir(exist_ok=True)
+    for day in range(DAYS):
+        save(web / "data" / "days" / f"{day + 1}.json", one_day(daily, day))
+    save(ROOT / "server" / "answers.json", answers(daily))
     small, m = export_model(d)
     save(web / "data" / "model.json", small)
     save(ROOT / "tests" / "fixtures" / "model-examples.json", model_examples(m))
     if seen is not None:
         save(ROOT / "models" / "with-photos.json", export_model(d, seen)[0])
     if folder:
-        for c in picks:
-            if c["id"] in game["pets"]:
+        for c in chosen("practice") + chosen("daily"):
+            if c["id"] in practice["pets"] or c["id"] in daily["pets"]:
                 crop(folder / f"{c['id']}-1.jpg", web / "img" / f"{c['id']}.webp", *c["crop"])
-    right = said = 0
-    for i, day in enumerate(game["days"], 1):
-        print(f"day {i}")
-        for r in day:
-            l, q = game["pets"][r["left"]], game["pets"][r["right"]]
-            first, model, sure = (l if l["band"] < q["band"] else q), (l if r["p_left"] > .5 else q), max(r["p_left"], 1 - r["p_left"])
-            right, said = right + (first is model), said + sure
-            print(f"  {l['name']:<10} v {q['name']:<10} first: {first['name']:<10} model: {model['name']:<10} {sure:.0%}  {r['tilt'][0]['fact']}")
-    print(f"{len(game['pets'])} pets. The model is right on {right} of {sum(map(len, game['days']))} pairs, and its own chances add up to {said:.1f}")
+    for name, game in (("practice", practice), ("daily", daily)):
+        t = summary(game)
+        print(f"{name}: {t['days']} days with {t['pets']} pets. The model is right on {t['right']} of {t['pairs']} pairs ({t['share']:.1%}, range {t['range'][0]:.1%} to {t['range'][1]:.1%}). "
+              f"Its own chances add up to {t['said']:.1f}")
+        print("  pair of the day, sure and right: " + ", ".join(f"{x['sure']:.0%} {x['was']:.0%} ({x['range'][0]:.0%} to {x['range'][1]:.0%})" for x in t["steps"]))
 
 
 if __name__ == "__main__":

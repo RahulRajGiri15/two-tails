@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { cleanGame, shares } from '../server/worker.js';
+import worker, { cleanGame, hardest, shares } from '../server/worker.js';
 import * as g from '../web/js/game.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const game = JSON.parse(read('../web/data/game.json')), SITE = 'https://game.example';
-const today = new Date().toISOString().slice(0, 10), set = g.setFor(g.gameNumber(today), game.days.length);
+const game = JSON.parse(read('../server/answers.json')), SITE = 'https://game.example';
+const today = new Date().toISOString().slice(0, 10), set = g.setFor(g.gameNumber(today));
 const truth = game.days[set].map((p) => g.readPair(p, game.pets).first), other = (s) => (s === 'left' ? 'right' : 'left');
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const pace = [2100, 4000, 3100, 5600, 2600].map((c, i) => ({ choiceMs: c, readMs: [1500, 3000, 2200, 4000, 1800][i], aim: [.1, .3, .22, .05, .17][i] }));
@@ -21,6 +21,17 @@ function database() {
   return { db, DB: { prepare } };
 }
 const env = () => ({ ...database(), SITE });
+const met = (a, b) => g.petsIn(game.days[a]).some((pet) => g.petsIn(game.days[b]).includes(pet));
+
+test('the server has the pairs and the answers of the page', () => {
+  assert.equal(game.days.length, g.DAYS);
+  for (const [i, day] of game.days.entries()) {
+    const page = JSON.parse(read(`../web/${g.dayFile(i)}`));
+    assert.equal(page.version, game.version);
+    assert.deepEqual(day, page.pairs.map(({ left, right, p_left }) => ({ left, right, p_left })));
+    for (const [k, pet] of Object.entries(page.pets)) assert.deepEqual(game.pets[k], { name: pet.name, band: pet.band });
+  }
+});
 const post = (e, body, headers = { origin: SITE }) => worker.fetch(new Request('https://counter.example/games', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }), e);
 const get = async (e, path) => (await worker.fetch(new Request(`https://counter.example${path}`), e)).json();
 
@@ -38,7 +49,26 @@ test('after twenty players the guesses are shown', async () => {
   const e = env(); let last;
   for (let n = 1; n <= 20; n++) last = await (await post(e, play(n, n <= 5 ? { picks: truth } : {}))).json();
   assert.deepEqual(last.others, [1, 1, 1, 1, 0.25]);
-  const all = await get(e, '/guesses'); assert.equal(all.version, game.version); assert.deepEqual(all.days[set], last.others); assert.equal(all.days.filter(Boolean).length, 1);
+  assert.deepEqual(await get(e, '/guesses'), { hardest: [] }, 'nothing about a day that is still being played');
+});
+
+test('the shelter page gets the five pairs fewest people got', () => {
+  const now = Date.parse('2027-02-10T20:00:00Z'), day = (key) => g.setFor(g.gameNumber(key));
+  const all = (set_no, f, n) => ({ set_no, picks: game.days[set_no].map((p) => f(g.readPair(p, game.pets).first)[0].toUpperCase()).join(''), n });
+  const old = day('2027-02-08'), rows = [all(old, other, 15), all(old, (s) => s, 5), all(old - 1, (s) => s, 30), all(old - 2, other, 19), ...['2027-02-09', '2027-02-10', '2027-02-11'].map((d) => all(day(d), other, 50))];
+  const five = hardest(rows, now);
+  assert.deepEqual(five.map((p) => p.share), [.25, .25, .25, .25, .25]);
+  for (const [i, p] of game.days[old].entries()) { const r = g.readPair(p, game.pets); assert.equal(five[i].first, r[r.first].name); assert.ok([r.left.name, r.right.name].includes(five[i].second) && five[i].second !== five[i].first); }
+  assert.deepEqual(hardest([], now), []);
+});
+
+test('the guesses of a finished day can be asked for', async () => {
+  const e = env(), old = (set + 60) % g.DAYS, picks = game.days[old].map((p) => other(g.readPair(p, game.pets).first)[0].toUpperCase()).join('');
+  e.db.prepare('INSERT INTO tally (version, set_no, picks, n) VALUES (?, ?, ?, 30)').run(game.version, old, picks);
+  e.db.prepare('INSERT INTO tally (version, set_no, picks, n) VALUES (?, ?, ?, 30)').run('an older export', (old + 1) % g.DAYS, picks);
+  const { hardest: five } = await get(e, '/guesses');
+  const names = game.days[old].map((p) => game.pets[g.readPair(p, game.pets).first === 'left' ? p.left : p.right].name);
+  assert.deepEqual(five.map((p) => [p.first, p.share]), names.map((n) => [n, 0]));
 });
 
 test('the server does the sums itself and keeps bots out of the tally', async () => {
@@ -50,29 +80,29 @@ test('the server does the sums itself and keeps bots out of the tally', async ()
   assert.equal(e.db.prepare('SELECT SUM(n) AS n FROM tally').get().n, 1);
 });
 
-test('a pair met before does not count as a fresh guess', async () => {
-  const e = env(), week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  e.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, 0, 1)').run(id(1), week, game.version, set, 'LLLLL', JSON.stringify(pace));
+test('a game with an animal met before does not count as a fresh guess', async () => {
+  const e = env(), week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), again = game.days.findIndex((_, i) => i !== set && met(i, set));
+  const like = game.days[again].map((p, i) => { const { first } = g.readPair(p, game.pets); return (i === 4 ? other(first) : first)[0].toUpperCase(); }).join('');
+  e.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, 0, 1)').run(id(1), week, game.version, again, like, JSON.stringify(pace));
   const r = await (await post(e, play(1))).json(); assert.equal(r.counts, true);
   assert.equal(e.db.prepare('SELECT known FROM games WHERE day = ?').get(today).known, 1);
   await post(e, play(2, { known: true }));
-  assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM tally').get().n, 0, 'met in a practice game');
+  assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM tally').get().n, 0, 'the page remembers it from long ago');
 });
 
 test('a player who knows every answer is held after some days', async () => {
   const e = env();
-  for (let d = 6; d >= 1; d--) { // six earlier days, every pick right
-    const day = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), s = (set - d + 14) % 7;
+  for (let d = 6; d >= 1; d--) { // six earlier games with other animals, every pick right
+    const day = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), s = set < 6 ? set + d : set - d;
+    assert.ok(!met(s, set));
     e.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, 0, 1)').run(id(1), day, game.version, s, game.days[s].map((p) => g.readPair(p, game.pets).first[0].toUpperCase()).join(''), JSON.stringify(pace));
   }
-  const known = new Set(Array.from({ length: 6 }, (_, k) => game.days[(set - k - 1 + 14) % 7]).flat().map(g.pairId));
-  assert.ok(game.days[set].every((p) => !known.has(g.pairId(p))));
   assert.equal((await (await post(e, play(1, { picks: truth, known: true }))).json()).counts, false, 'saying "I practised" does not help');
   assert.equal(e.db.prepare('SELECT known FROM games WHERE day = ?').get(today).known, 0);
 });
 
 test('what does not come from a finished game is refused', async () => {
-  const e = env(), bad = [{ player: 'me' }, { v: 'old' }, { day: '2020-01-01' }, { day: 'today' }, { set: (set + 1) % 7 }, { set: 99 }, { picks: ['left'] }, { picks: Array(5).fill('up') }, { picks: 'LLLLL' },
+  const e = env(), bad = [{ player: 'me' }, { v: 'old' }, { day: '2020-01-01' }, { day: 'today' }, { set: (set + 1) % g.DAYS }, { set: 999 }, { picks: ['left'] }, { picks: Array(5).fill('up') }, { picks: 'LLLLL' },
     { rounds: [] }, { rounds: Array(5).fill(null) }, { rounds: pace.map((r) => ({ ...r, choiceMs: -1 })) }, { rounds: pace.map((r) => ({ ...r, aim: 'x' })) }, { rounds: pace.map((r) => ({ ...r, readMs: 1e12 })) }];
   for (const x of bad) { assert.equal(cleanGame(play(1, x)), null, JSON.stringify(x)); assert.equal((await post(e, play(1, x))).status, 400); }
   for (const x of ['', 'null', '[]', '{', '"x"', 'x'.repeat(5000)]) assert.equal((await post(e, x)).status, 400);
@@ -88,7 +118,7 @@ test('what does not come from a finished game is refused', async () => {
 test('the browser is told who may call, and a player can be a day ahead', async () => {
   const r = await worker.fetch(new Request('https://counter.example/games', { method: 'OPTIONS' }), env());
   assert.equal(r.status, 204); assert.equal(r.headers.get('access-control-allow-origin'), SITE);
-  const at = Date.parse('2027-02-10T20:00:00Z'), on = (day) => cleanGame({ ...play(1), day, set: g.setFor(g.gameNumber(day), game.days.length) }, at);
+  const at = Date.parse('2027-02-10T20:00:00Z'), on = (day) => cleanGame({ ...play(1), day, set: g.setFor(g.gameNumber(day)) }, at);
   assert.deepEqual(['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12'].map((d) => !!on(d)), [false, true, true, true, false]);
 });
 

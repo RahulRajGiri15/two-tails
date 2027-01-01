@@ -1,7 +1,7 @@
 """Made-up players for the sponsor and shelter pages, until real people have played.
 
 Everything in this file is simulated, and the pages say so next to every number. The players come
-from botcheck.py and the pairs are the real week of pairs.
+from botcheck.py and the pairs are those of the practice games.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def day_report(check: botcheck.BotCheck, players: int = 1000, bots: int = 50, se
 
 
 def guesses(game: dict, players: int = 1000, seed: int = 12) -> list[list[float]]:
-    """For each pair of the week, the share of simulated people who got it."""
+    """For each pair, the share of simulated people who got it."""
     r, band = np.random.default_rng(seed), {k: p["band"] for k, p in game["pets"].items()}
     sure = lambda x: x["p_left"] if band[x["left"]] < band[x["right"]] else 1 - x["p_left"]
     return [[round(r.binomial(players, botcheck.human_right_chance(sure(x))) / players, 3) for x in day] for day in game["days"]]
@@ -45,7 +45,7 @@ def tables(check: botcheck.BotCheck, game: dict, price: float = 0.10) -> dict[st
     d, w = day_report(check), week(check)
     bill = [row("Finished", f"{d['finished']:,}"), row("Held back by the bot check", d["finished"] - d["paid"]), row("Paid for", d["paid"]), row("Your bill", rm(d["paid"]))]
     misses = (f"<p>The check held back {d['bots_held']} of the {d['bots']} bots, and {d['people_held']} of the {d['finished'] - d['bots']} people by mistake. "
-              f"So you still paid for {d['bots'] - d['bots_held']} bot games. A careful bot needs up to two weeks to give itself away.</p>")
+              f"So you still paid for {d['bots'] - d['bots_held']} bot games. Some careful bots need two weeks to give themselves away, and some never do.</p>")
     name, pairs = lambda k: game["pets"][k]["name"], []
     for day, shares in zip(game["days"], guesses(game)):
         for x, share in zip(day, shares):
