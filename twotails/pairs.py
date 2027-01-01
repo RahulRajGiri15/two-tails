@@ -3,8 +3,8 @@
 Rules:
 - both animals are the same species, from different rescuers, and no animal appears twice in a day;
 - the real outcomes are at least two time bands apart, so the answer is clear;
-- pairs are chosen by how sure the model is, never by whether it was right. The model is
-  trained without either rescuer, so its score each day is an honest test;
+- pairs are chosen by how sure the model is, never by whether it was right. Each animal is scored
+  by a model that never saw its rescuer, so the model's score each day is an honest test;
 - a day starts easy and ends close to a coin flip.
 """
 from __future__ import annotations
@@ -34,6 +34,8 @@ def candidates(band, species, owner, bands, limit: int = 200_000, seed: int = 0,
 
 def pick_days(c: pd.DataFrame, days: int, seed: int = 0, ladder=LADDER) -> pd.DataFrame:
     """Fill each day's ladder with the closest pair, spreading the animals out over the days."""
+    if c.empty:
+        raise ValueError("not enough listings: no pair is allowed")
     r = np.random.default_rng(seed)
     a, b, p_a, sure = (c[k].to_numpy() for k in ("a", "b", "p_a", "sure"))
     _, kind = np.unique(c.species.to_numpy(), return_inverse=True)

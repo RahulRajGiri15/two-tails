@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from twotails import evaluate, pairs
+from twotails import data, evaluate, pairs, report
 from twotails.explain import tilt
 from twotails.model import ListingModel, band_to_target, chance_first, fit_cuts, bands_from_score
 
@@ -85,8 +85,9 @@ def test_the_parts_add_up_to_the_score(ready):
 
 def test_baselines_are_tested_on_unseen_rescuers(d, ready):
     b = evaluate.baselines(d, *ready, folds=3)
-    assert set(b) == {"coin flip", "more photos first", "younger first", "age and species table", "straight-line model"}
-    assert evaluate.pair_accuracy(b["straight-line model"], ready[1], d.Type) > .68
+    assert set(b) == {"coin flip", "more photos first", "younger first", "age and species table", "straight-line model", "the same, cats and dogs apart"}
+    for name in ("straight-line model", "the same, cats and dogs apart"):
+        assert evaluate.pair_accuracy(b[name], ready[1], d.Type) > .68
 
 
 @pytest.fixture(scope="module")
@@ -114,6 +115,22 @@ def test_days_get_harder_and_the_model_is_not_picked_to_look_good(ready, days):
     right = (days.p_left > .5).to_numpy() == (band[days.left] < band[days.right])
     assert right.mean() < 1, "the model has to lose some"
     assert .2 < (days.p_left > .5).mean() < .8, "the likely answer is not always on one side"
+
+
+def test_the_report_plays_the_game_by_its_own_rules(d, ready, oof):
+    rows = report.game_days(d, ready[1], oof[1], ready[2], days=40)
+    assert [r["step"] for r in rows] == [1, 2, 3, 4, 5] and {r["pairs"] for r in rows} == {40}
+    assert [r["said"] for r in rows] == pytest.approx(pairs.LADDER, abs=.06)
+    assert rows[0]["was"] > .65, "the easy pairs are easy"
+    band, hidden = ready[1], ~data.playable(d)
+    assert hidden.any()
+    turned = report.game_days(d, np.where(hidden, 4 - band, band), oof[1], ready[2], days=40)
+    assert turned == rows, "only listings that can be shown are played"
+    with pytest.raises(ValueError, match="not enough"):  # all from one rescuer
+        report.game_days(d, band, oof[1], np.zeros(len(d), int), days=40)
+    # With every outcome turned around the same pairs are picked, and each answer changes.
+    flipped = report.game_days(d, 4 - band, oof[1], ready[2], days=40)
+    assert [r["was"] for r in flipped] == pytest.approx([1 - r["was"] for r in rows], abs=.002)
 
 
 def test_too_few_listings_is_an_error_not_a_bad_day():

@@ -39,20 +39,26 @@ def pair_accuracy(score, band, species=None, min_gap: int = 2) -> float:
 
 def baselines(d: pd.DataFrame, x: pd.DataFrame, band: np.ndarray, groups: np.ndarray, folds: int = 5) -> dict:
     """Simple ways to answer, each tested on rescuers it never saw."""
-    table, line = np.zeros(len(band)), np.zeros(len(band))
+    table, line, apart = np.zeros(len(band)), np.zeros(len(band)), np.zeros(len(band))
     age = pd.cut(d.Age, [-1, 1, 3, 6, 12, 36, 999], labels=False).to_numpy()
     cell = d.Type.to_numpy() * 10 + age
     logs = x.assign(age_months=np.log1p(x.age_months), photos=np.log1p(x.photos), words=np.log1p(x.words), fee=np.log1p(x.fee))
+    # The same facts with age also in steps, and a weight of its own for cats and for dogs.
+    steps = np.column_stack([logs.to_numpy(), np.eye(6)[age]])
+    is_cat = x.is_cat.to_numpy()[:, None]
+    twice = np.hstack([steps * is_cat, steps * (1 - is_cat)])
+    fit = lambda v, tr, te: make_pipeline(StandardScaler(), Ridge(10.0)).fit(v[tr], -band[tr]).predict(v[te])
     for tr, te in GroupKFold(folds).split(x, band, groups):
         mean = pd.Series(-band[tr]).groupby(cell[tr]).mean()
         table[te] = pd.Series(cell[te]).map(mean).fillna(-band[tr].mean())
-        line[te] = make_pipeline(StandardScaler(), Ridge(10.0)).fit(logs.iloc[tr], -band[tr]).predict(logs.iloc[te])
+        line[te], apart[te] = fit(logs.to_numpy(), tr, te), fit(twice, tr, te)
     return {
         "coin flip": np.zeros(len(band)),
         "more photos first": d.PhotoAmt.to_numpy(float),
         "younger first": -d.Age.to_numpy(float),
         "age and species table": table,
         "straight-line model": line,
+        "the same, cats and dogs apart": apart,
     }
 
 
@@ -61,7 +67,7 @@ def by_rescuer_interval(fn, groups: np.ndarray, draws: int = 200, seed: int = 0)
     r = np.random.default_rng(seed)
     members = pd.Series(np.arange(len(groups))).groupby(groups).apply(np.asarray).tolist()
     v = [fn(np.concatenate([members[k] for k in r.integers(0, len(members), len(members))])) for _ in range(draws)]
-    return tuple(np.round(np.nanpercentile(v, [2.5, 97.5]), 4))
+    return tuple(np.round(np.nanpercentile(v, [2.5, 97.5]), 6))
 
 
 def pair_calibration(bands: np.ndarray, band: np.ndarray, species: np.ndarray, n: int = 40000, seed: int = 0, min_gap: int = 2) -> pd.DataFrame:

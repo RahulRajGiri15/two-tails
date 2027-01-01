@@ -8,7 +8,6 @@ petfinder-*/
 /test_sentiment/
 *.csv
 *.parquet
-!tests/fixtures/*.csv
 
 # Keys
 kaggle.json

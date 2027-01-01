@@ -1,7 +1,7 @@
 """Train, test against the baselines, and write one report.
 
     python -m twotails.report                      made-up data, about half a minute
-    python -m twotails.report --data path/to/train.csv
+    python -m twotails.report --data path/to/train.csv   the real listings, one to two minutes
 """
 from __future__ import annotations
 
@@ -11,8 +11,18 @@ from pathlib import Path
 
 import numpy as np
 
-from . import botcheck, data, evaluate, features, synth
+from . import botcheck, data, evaluate, features, pairs, synth
 from .model import out_of_fold
+
+
+def game_days(d, band: np.ndarray, bands: np.ndarray, groups: np.ndarray, days: int = 500) -> list[dict]:
+    """Let the model play days picked by the game's own rules. One row per step, from easy to hard."""
+    show = np.flatnonzero(data.playable(d))
+    t = pairs.pick_days(pairs.candidates(band[show], d.Type.to_numpy()[show], groups[show], bands[show]), days)
+    l, q = show[t.left], show[t.right]
+    sure, right = np.maximum(t.p_left, 1 - t.p_left), (t.p_left > .5).to_numpy() == (band[l] < band[q])
+    return [{"step": int(s) + 1, "pairs": int(m.sum()), "said": round(float(sure[m].mean()), 3), "was": round(float(right[m].mean()), 3)}
+            for s in range(len(pairs.LADDER)) for m in [(t.slot == s).to_numpy()]]
 
 
 def run(d, draws: int = 200, rounds: int = 250) -> dict:
@@ -29,7 +39,7 @@ def run(d, draws: int = 200, rounds: int = 250) -> dict:
             row["range"] = evaluate.by_rescuer_interval(lambda i, s=s: acc(s, i), groups, draws)
         table.append(row)
     best = max((k for k in ways if k != "our model"), key=lambda k: acc(ways[k], every))
-    out = {"listings": len(d), "groups": int(groups.max() + 1), "pair_accuracy": table, "best_baseline": best}
+    out = {"listings": len(d), "rescuers": int(d.RescuerID.nunique()), "groups": int(groups.max() + 1), "pair_accuracy": table, "best_baseline": best}
     if draws:
         out["our_model_minus_best"] = evaluate.by_rescuer_interval(
             lambda i: acc(score, i) - acc(ways[best], i), groups, draws)
@@ -38,14 +48,16 @@ def run(d, draws: int = 200, rounds: int = 250) -> dict:
              "over a year": age > 12, "one photo or none": d.PhotoAmt.to_numpy() <= 1}
     out["by_group"] = [{"group": k, "listings": int(m.sum()), "right": round(acc(score, np.flatnonzero(m)), 4)} for k, m in parts.items()]
     out["calibration"] = evaluate.pair_calibration(bands, band, species).to_dict("records")
+    out["can_be_shown"] = int(data.playable(d).sum())
+    out["game_days"] = game_days(d, band, bands, groups)
     return out
 
 
 def show(rep: dict) -> None:
-    print(f"\n{rep['listings']:,} listings from {rep['groups']:,} rescuers, source: {rep['source']}\n")
+    print(f"\n{rep['listings']:,} listings from {rep['rescuers']:,} rescuers in {rep['groups']:,} groups, source: {rep['source']}\n")
     print("Which of two went home first? Same species, outcomes at least two bands apart.")
     for r in rep["pair_accuracy"]:
-        print(f"  {r['way']:<24}{r['right']:.1%}   {'' if 'range' not in r else '{:.1%} to {:.1%}'.format(*r['range'])}")
+        print(f"  {r['way']:<31}{r['right']:.1%}   {'' if 'range' not in r else '{:.1%} to {:.1%}'.format(*r['range'])}")
     if "our_model_minus_best" in rep:
         print("  our model minus the best baseline ({}): {:+.1%} to {:+.1%}".format(rep["best_baseline"], *rep["our_model_minus_best"]))
     print("\nWhere it is weak")
@@ -54,6 +66,10 @@ def show(rep: dict) -> None:
     print("\nWhen it says it is sure, is it?")
     for r in rep["calibration"]:
         print(f"  says {r['said']:.0%}   was right {r['was']:.0%}   {r['pairs']:,} pairs")
+    print(f"\nOn 500 days of pairs picked by the game's rules, from {rep['can_be_shown']:,} listings that can be shown")
+    for r in rep["game_days"]:
+        print(f"  pair {r['step']}   says {r['said']:.0%}   was right {r['was']:.0%}")
+    print(f"  {sum(r['was'] for r in rep['game_days']):.1f} of 5 a day")
     print("\nBots caught, with about 1% of people held (simulated players, the check never learns from bots)")
     for r in rep["bots"]:
         print(f"  after {r['games']:>2} games  {r['bot']:<24} check {r['caught']:.0%}   simple rule {r['simple_rule']:.0%}   people held {r['people_held']:.1%}")
